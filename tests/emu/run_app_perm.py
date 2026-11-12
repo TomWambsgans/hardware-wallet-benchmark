@@ -2,7 +2,7 @@
 than its link address (tests/emu/run_app.py's loader): BENCH mode 32 with P2 0 and 1, answers
 checked as host/poc_bench_perm.py does; every other mode 32..63 and P2 refused with a zero answer.
 
-    env/venv/bin/python tests/emu/run_app_perm.py [--elf dist/leansphincs-poc-test.elf]
+    env/venv/bin/python tests/emu/run_app_perm.py [--elf dist/leansphincs-poc-test-layout3.elf]
 """
 
 from __future__ import annotations

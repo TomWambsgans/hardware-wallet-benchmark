@@ -22,8 +22,11 @@
 
 // ---- Build switches ----
 #ifndef LS_DEV_LAYOUT
-#define LS_DEV_LAYOUT 2  // secret derivation (SPEC 3.4): 2 = two secrets per PRF call (default), 1 = leanVM's,
-                         // 3 = eight secrets per PRF call (PRF8: 128 bytes of one sponge output block)
+#define LS_DEV_LAYOUT 2  // secret derivation (SPEC 3.4): 2 = two secrets per PRF call, 1 = leanVM's,
+                         // 3 = eight secrets per PRF call (PRF8: 128 bytes of one sponge output block).
+                         // The APP builds default to 3 since 0.3.0 (ledger-app/Makefile, SPEC D20); this
+                         // header's 2 is the default of the host test harnesses, which build each layout
+                         // explicitly where it matters (tests/native/ls_dev_check.sh).
 #endif
 #ifndef LS_DEV_KEPT_FILTER
 // 1 (default): the grind tests a 2 KB RAM bitmap (one bit per 1,024 consecutive leaves, set if one

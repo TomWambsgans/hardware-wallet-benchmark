@@ -1,5 +1,5 @@
-built 2026-11-11T23:51Z by scripts/build-dist.sh, app version 0.2.2
-leansphincs-poc-{test,device}[-layout3]: KECCAK_PERM=2 (the second version, the device-proven permutation)
-leansphincs-poc-{test,device}-layout3-v3a: KECCAK_PERM=3 (v3a; never run on a device)
-test builds: BENCH 0 to 20, 32 to 35 (bench_perm.h); device-mode builds: BENCH 0 to 17; every count capped (APDU.md)
+app version 0.3.0, built by scripts/build-dist.sh
+leansphincs-poc-{test,device}-layout3: secret layout 3 (the default), KECCAK_PERM=2 (the second version, device-proven)
+leansphincs-poc-{test,device}-layout2: secret layout 2, KECCAK_PERM=2; built and tested, not approved for loading
+test builds: BENCH 0 to 20 and 32 (bench_perm.h); device-mode builds: BENCH 0 to 17; every count capped (APDU.md)
 Loaded only once listed in scripts/APPROVED-APDU-SHA256 (scripts/load.sh); see SAFETY.md.

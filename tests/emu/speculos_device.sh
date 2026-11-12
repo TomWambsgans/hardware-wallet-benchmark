@@ -4,7 +4,7 @@
 # anywhere in the 2^24 tree): leanVM's Rust verifier at the P99r shape and the single-layer EVM
 # verifier. See tests/emu/speculos_device.py.
 #
-#   scripts/build-dist.sh && tests/emu/speculos_device.sh      # default: dist/leansphincs-poc-device.elf
+#   scripts/build-dist.sh && tests/emu/speculos_device.sh      # default: dist/leansphincs-poc-device-layout3.elf
 #
 # Oracles (each skipped, loudly, if it is not there):
 #   LS_ORACLE_DIR/bin/ls_oracle_p99r   leanVM's verifier (tests/native/ls_oracle/build.sh p99r 24 17 10 127 3 11)
@@ -12,7 +12,7 @@
 #                                      (notes/ledger-poc/spec-ref.md); it is COPIED to the run directory, never written
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-ELF="$(realpath "${1:-$ROOT/dist/leansphincs-poc-device.elf}")"
+ELF="$(realpath "${1:-$ROOT/dist/leansphincs-poc-device-layout3.elf}")"
 RUN="${POC_RUN_DIR:-${LEDGER_POC_ENV:-$ROOT/env}/run/device-$$}"
 ORACLE="${LS_ORACLE_DIR:-/projects/leanSPHINCS/data/phase3/c-core-oracle}/bin/ls_oracle_p99r"
 EVM="${LS_EVM_DIR:-/projects/leanSPHINCS/refs/SPHINCs-ls-ledger}"

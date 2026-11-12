@@ -12,17 +12,22 @@ include $(BOLOS_SDK)/Makefile.target
 #                     the cap). It refuses to make a key from the device's random generator.
 #                     NOT for a real key.
 #   LS_NEVER_REUSE=1  a used leaf is never accepted (no acceptance coin)
-#   LS_DEV_LAYOUT     2: two secrets per PRF call (the spec's default); 1: one PRF per secret;
-#                     3: eight secrets per PRF call (SPEC 3.4; another key for the same seed)
+#   LS_DEV_LAYOUT     3 (default since app 0.3.0): eight secrets per PRF call (SPEC 3.4, D20; another
+#                     key for the same seed than layout 2; measured on the device on 2026-11-12:
+#                     key generation 90.8 s, 50 signatures in 11.29 s mean); 2: two secrets per PRF
+#                     call (the default of 0.1 to 0.2.x, still built: dist/*-layout2.*); 1: one PRF
+#                     per secret (leanVM's)
 #   LS_DEV_KEPT_FILTER=0  no RAM filter in front of the grind's kept-table lookup (default 1)
 #   LS_HASH_FAST=0    the generic hash paths only (src/crypto/ls_hash_fast.h); 1 (default): the
 #                     single-block fast paths
 #   KECCAK_PERM=1     the base app's Keccak-f (keccak_thumb2.S); 2 (default): the second version
-#                     (keccak_v2_thumb2.S). Both are linked; BENCH times both.
-# scripts/build-dist.sh builds both modes into dist/ under distinct file names.
+#                     (keccak_v2_thumb2.S, the device-proven one). Both are linked; BENCH times both.
+#                     (App 0.2.2 also had 3 and 4, the keccak-v3 permutation: slower on the device,
+#                     167.0 against 162.5 us, and removed in 0.3.0.)
+# scripts/build-dist.sh builds both modes and both layouts 3 and 2 into dist/ under distinct names.
 LS_TEST_MODE ?= 0
 LS_NEVER_REUSE ?= 0
-LS_DEV_LAYOUT ?= 2
+LS_DEV_LAYOUT ?= 3
 LS_HASH_FAST ?= 1
 KECCAK_PERM ?= 2
 LS_DEV_KEPT_FILTER ?= 1
@@ -33,8 +38,8 @@ else
 APPNAME = "leanSPHINCS PoC"
 endif
 APPVERSION_M = 0
-APPVERSION_N = 2
-APPVERSION_P = 2
+APPVERSION_N = 3
+APPVERSION_P = 0
 APPVERSION = "$(APPVERSION_M).$(APPVERSION_N).$(APPVERSION_P)"
 
 APP_SOURCE_PATH += src

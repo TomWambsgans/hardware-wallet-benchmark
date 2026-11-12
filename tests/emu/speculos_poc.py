@@ -34,8 +34,9 @@ from poc_app import (APP_NAME_TEST, BENCH_NVM, FLAG_TEST_MODE, INS_BENCH, INS_GE
                      SW_EXHAUSTED, SW_NO_KEY, SW_NOT_TEST_MODE, SW_SEQUENCE, SW_STATE, SW_WRONG_LENGTH, SW_WRONG_P1P2)
 from speculos_apdu import ApduError, Speculos  # noqa: E402
 
-# POC_VECTORS: another vector file with the same fields (vectors_layout3.json for a layout-3 build).
-VEC = json.loads(pathlib.Path(os.environ.get("POC_VECTORS", ROOT / "vectors/leansphincs-p99r/vectors.json")).read_text())
+# POC_VECTORS: the vector file of the build's secret layout. Default: vectors_layout3.json (layout 3,
+# the default of the app builds since 0.3.0); vectors.json for a layout-2 build.
+VEC = json.loads(pathlib.Path(os.environ.get("POC_VECTORS", ROOT / "vectors/leansphincs-p99r/vectors_layout3.json")).read_text())
 HAS_REUSE = any(v["name"] == "s1023_reuse_tagged" for v in VEC["signatures"])  # the searched reuse vectors (layout 2 only)
 KEY = VEC["key"]
 SIGS = {v["name"]: v for v in VEC["signatures"]}

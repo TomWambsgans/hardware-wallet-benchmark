@@ -8,7 +8,7 @@ DEVICE-mode app under Speculos: what the host could do before, and can no longer
   now:    a step takes no data (6700), GET_STATS answers B006, the sign status is one byte, the
           key-generation status has no count, BENCH returns its count only.
 
-    scripts/speculos-rootless.sh run dist/leansphincs-poc-device.elf -- python tests/review/review_a.py
+    scripts/speculos-rootless.sh run dist/leansphincs-poc-device-layout3.elf -- python tests/review/review_a.py
 """
 import pathlib
 import sys

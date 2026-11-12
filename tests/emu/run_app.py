@@ -1,6 +1,6 @@
 """The signer INSIDE THE BUILT APP (ledger-app/build/nanos2/bin/app.elf, the SDK's own build:
 clang, the app's flags, the SDK's byte-wise memcpy, pic()) under Unicorn: key generation of the
-vector key and one vector signature, checked against vectors/leansphincs-p99r/vectors.json, with
+vector key and one vector signature, checked against vectors/leansphincs-p99r/vectors_layout3.json (--vectors), with
 the instructions executed per Keccak-f permutation in each stage and the stack actually written.
 
     scripts/build-rootless.sh                         # a test-mode build (the default)
@@ -133,13 +133,17 @@ class App:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--elf", default=str(ROOT / "dist/leansphincs-poc-test.elf"), help="a TEST build")
+    ap.add_argument("--elf", default=str(ROOT / "dist/leansphincs-poc-test-layout3.elf"), help="a TEST build")
     ap.add_argument("--json", default=None)
     ap.add_argument("--counted-slices", type=int, default=2)
     ap.add_argument("--signature", default="s512", help="a preloaded vector: s512, s1023b, s1022")
+    ap.add_argument("--vectors", default=str(ROOT / "vectors/leansphincs-p99r/vectors_layout3.json"),
+                    help="the vector file of the ELF's secret layout (default: layout 3, the app builds' default "
+                         "since 0.3.0; vectors.json for a layout-2 build)")
     args = ap.parse_args()
-    key = VEC["key"]
-    v = {x["name"]: x for x in VEC["signatures"]}[args.signature]
+    vec = json.loads(pathlib.Path(args.vectors).read_text())
+    key = vec["key"]
+    v = {x["name"]: x for x in vec["signatures"]}[args.signature]
     app = App(pathlib.Path(args.elf))
     BUF = 0x20000000
     out = {"elf": args.elf, "note": "exact instruction counts of this binary under Unicorn; seconds are MODELLED"}

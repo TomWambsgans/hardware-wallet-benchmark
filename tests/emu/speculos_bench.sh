@@ -9,7 +9,7 @@
 #   tests/emu/speculos_bench.sh [app.elf]     # record: $POC_RUN_DIR/poc_bench_speculos.json
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-ELF="$(realpath "${1:-$ROOT/dist/leansphincs-poc-test.elf}")"
+ELF="$(realpath "${1:-$ROOT/dist/leansphincs-poc-test-layout3.elf}")"
 RUN="${POC_RUN_DIR:-${LEDGER_POC_ENV:-$ROOT/env}/run/bench-$$}"
 mkdir -p "$RUN"
 cd "$RUN"
@@ -18,7 +18,7 @@ OUT="$RUN/poc_bench_speculos.json"
 S="$ROOT/scripts/speculos-rootless.sh"
 bench() { "$S" run "$ELF" -- sh -c 'exec python "$0" --speculos "$SPECULOS_APDU_PORT" --out "$1" "${@:2}"' "$ROOT/host/poc_bench.py" "$OUT" "$@"; }
 SPECULOS_ARGS="--save-nvram" SPECULOS_LOG="$RUN/bench-1.log" bench --only M0,M2,M4 --m4-phase begin --m4-cut 12 --m4-idle-stop
-SPECULOS_ARGS="--load-nvram --save-nvram" SPECULOS_LOG="$RUN/bench-2.log" bench --only M4,M3,M5,M1 --m4-phase resume --sigs "${POC_BENCH_SIGS:-4}" --m5 before --m1-max-s 2
+SPECULOS_ARGS="--load-nvram --save-nvram" SPECULOS_LOG="$RUN/bench-2.log" bench --only M4,M3,M5,M1 --m4-phase resume --m4-idle-stop --sigs "${POC_BENCH_SIGS:-4}" --m5 before --m1-max-s 2
 SPECULOS_ARGS="--load-nvram --save-nvram" SPECULOS_LOG="$RUN/bench-3.log" bench --only M5 --m5 after
 python3 -I - "$OUT" <<'PY'
 import json, sys
@@ -38,7 +38,7 @@ assert "absent" not in L and sum(1 for x in L.values() if isinstance(x, dict) an
 print("PASS  M0 layouts: 7 BENCH rows (PRF8; a FORS tree and a WOTS+C key per secret layout), responses equal to the reference")
 v = r["M0"]["perm_variants"]   # BENCH 32 (bench_perm.c): present in a test build, both answers checked
 rows = sorted(k for k, x in v.items() if isinstance(x, dict) and "mode" in x)
-assert "absent" not in v and rows == ["state_global_0_mod_32", "v2_reference"] and all(v[k]["result_checked"] and v[k]["mode"] == 32 for k in rows), v
+assert "absent" not in v and v.get("refused") == [] and rows == ["state_global_0_mod_32", "v2_reference"] and all(v[k]["result_checked"] and v[k]["mode"] == 32 for k in rows), v
 print("PASS  M0 perm_variants: 2 BENCH rows (mode 32, P2 0 and 1), answers checked; no other row")
 assert all(s["verified"] and s["equals_reference"] and s["state_count_after"] in (1023, 1024) for s in r["M3"]["signatures"])
 assert r["M5"]["verdict"].startswith("SURVIVED"), r["M5"]["verdict"]
@@ -73,7 +73,7 @@ brc=0; wait "$BPID" || brc=$?
 grep -q 'CUT POWER NOW' "$RUN/bench-mid-begin.log" || { echo "FAIL: no CUT POWER NOW banner"; exit 1; }
 [ "$brc" = 0 ] || { echo "FAIL: poc_bench.py died on the cut (rc $brc; $RUN/bench-mid-begin.log)"; tail -5 "$RUN/bench-mid-begin.log"; exit 1; }
 start_emu --load-nvram --save-nvram
-PYTHONPATH="$ROOT/tests/emu" "$VPY" "$ROOT/host/poc_bench.py" --speculos "$PORT" --out "$OUT2" --only M4 --m4-phase resume > "$RUN/bench-mid-resume.log" 2>&1 || { echo "FAIL: resume after a mid-slice cut"; tail -5 "$RUN/bench-mid-resume.log"; kill -KILL -- "-$EPID" 2>/dev/null; exit 1; }
+PYTHONPATH="$ROOT/tests/emu" "$VPY" "$ROOT/host/poc_bench.py" --speculos "$PORT" --out "$OUT2" --only M4 --power-cut --m4-phase resume > "$RUN/bench-mid-resume.log" 2>&1 || { echo "FAIL: resume after a mid-slice cut"; tail -5 "$RUN/bench-mid-resume.log"; kill -KILL -- "-$EPID" 2>/dev/null; exit 1; }
 kill -KILL -- "-$EPID" 2>/dev/null || true
 python3 -I - "$OUT2" <<'PY'
 import json, sys
@@ -115,12 +115,12 @@ print(f"PASS  defaults: M4 ran the key generation to its end ({n_kg} APDUs, the 
       f"M1: {len(m1['probes'])} probes, the longest {max(p['target_s'] for p in m1['probes']):g} s of device time "
       f"({max(p['permutations'] for p in m1['probes']):,} permutations), none above the app's cap; 64 s: proven once, not probed")
 PY
-for bad in "--only M4 --m4-phase both" "--only M4 --m4-phase begin" "--only M1 --m1-max-s 64" "--only M1 --m1-max-s 33"; do
+for bad in "--only M4 --m4-phase both" "--only M4 --m4-phase begin" "--only M4 --m4-phase resume" "--only M1 --m1-max-s 64" "--only M1 --m1-max-s 33"; do
     # shellcheck disable=SC2086
     if PYTHONPATH="$ROOT/tests/emu" "$VPY" "$ROOT/host/poc_bench.py" --speculos 1 $bad > "$RUN/bench-refused.log" 2>&1; then
         echo "FAIL: poc_bench.py $bad was not refused"; exit 1
     fi
     grep -q 'opt-in\|proven once' "$RUN/bench-refused.log" || { echo "FAIL: poc_bench.py $bad: no explanation"; cat "$RUN/bench-refused.log"; exit 1; }
 done
-echo "PASS  poc_bench.py refuses, before it connects: --m4-phase both / begin without --power-cut, --m1-max-s above 32"
+echo "PASS  poc_bench.py refuses, before it connects: --m4-phase both / begin / resume without --power-cut, --m1-max-s above 32"
 echo "== ALL PASS (speculos_bench: the logic of host/poc_bench.py); record: $OUT (emulator times, not device times)"

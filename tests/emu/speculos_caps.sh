@@ -15,8 +15,8 @@
 #   tests/emu/speculos_caps.sh [test app.elf] [device app.elf]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-ELF="$(realpath "${1:-$ROOT/dist/leansphincs-poc-test.elf}")"
-DEV_ELF="$(realpath "${2:-$ROOT/dist/leansphincs-poc-device.elf}")"
+ELF="$(realpath "${1:-$ROOT/dist/leansphincs-poc-test-layout3.elf}")"
+DEV_ELF="$(realpath "${2:-$ROOT/dist/leansphincs-poc-device-layout3.elf}")"
 RUN="${POC_RUN_DIR:-${LEDGER_POC_ENV:-$ROOT/env}/run/caps-$$}"
 mkdir -p "$RUN"
 cd "$RUN"

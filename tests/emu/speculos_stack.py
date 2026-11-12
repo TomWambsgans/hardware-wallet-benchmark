@@ -4,7 +4,7 @@ is filled with 0xA5 through /proc/<qemu>/mem, workloads run through the APDUs, a
 overwritten byte gives the deepest stack reached. Emulated: Speculos runs syscalls in host code
 and models no interrupt frames.
 
-    env/venv-speculos/bin/python tests/emu/speculos_stack.py dist/leansphincs-poc-test.elf
+    env/venv-speculos/bin/python tests/emu/speculos_stack.py dist/leansphincs-poc-test-layout3.elf
 
 The script starts Speculos itself: reading another process's memory needs it to be a descendant.
 """
@@ -103,7 +103,8 @@ def measure(elf, port, lo, hi):
         return (hi - lo) - i if i < fill_to else None
 
     print(f"stack area {hi - lo:,} bytes; boot mark {(hi - lo) - first:,} bytes ({'test' if info['test_mode'] else 'device'} build)")
-    vec = json.loads((ROOT / "vectors/leansphincs-p99r/vectors.json").read_text())["key"]
+    vfile = "vectors_layout3.json" if info["params"]["secret_layout"] == 3 else "vectors.json"   # the app's layout
+    vec = json.loads((ROOT / "vectors/leansphincs-p99r" / vfile).read_text())["key"]
     if info["test_mode"]:
         app.keygen_run(app.keygen_begin(bytes.fromhex(vec["seed"]), vec["epoch"]))
     else:

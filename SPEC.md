@@ -306,9 +306,15 @@ j in word 3 instead of the constant 1; for K = {0..2,047} the two coincide (chec
   17 × 384 + 24 = **6,552 permutations per signature** and 2,048 × 24 = **49,152 per key generation**
   (section 5.4). Security: below.
 
-**Default: layout 2** (the build default and the main vectors; layout 3 is built beside it and is the
-one proposed for the device once its measurements confirm section 5.4, see
-`notes/ledger-poc/keccak-opt2.md`). It saves 17 × 512 + 32 = 8,736 permutations per signature (1.5 s modelled)
+**Default since app 0.3.0: layout 3** (D20: the Makefile default of both the test and the device-mode
+build; vectors `vectors_layout3.json`, the default file of the app-level test suites). The device
+confirmed section 5.4 on 2026-11-12 (app 0.2.2, test build, second version of the permutation,
+`results/session-0.2.2/v2-layout3.json`): key generation 90.8 s (47 APDUs, 528,874 permutations), 50
+signatures at s = 1,023 in 11.29 s mean (p99 and max 22.28 s), 5,957 permutations/s in signing, every
+signature verified; the same device made layout-2 signatures in 11.91 s mean and a layout-2 key in
+102.3 s on 2026-11-11 (`results/poc-nanosp.json`). **Layout 2** stays buildable
+(`LS_DEV_LAYOUT=2`, `dist/*-layout2.*`) and keeps the main vectors (`vectors.json`, with the searched
+reuse vectors); it was the default of apps 0.1 to 0.2.x, and against layout 1 it saves 17 × 512 + 32 = 8,736 permutations per signature (1.5 s modelled)
 and 2,048 × 32 = 65,536 at key generation (11.3 s modelled); the campaign's timing model (70.8 K
 per signature, 527 K per key generation) assumes it (`data/report/check_pick.py`, "+k·2^(a−1) +
 ceil(v/2)" for the one-PRF signer); the verifier never sees secrets except the opened ones, which
@@ -824,8 +830,8 @@ and the coins and set the state.
 | D2 | enc is the 20-byte string of 3.1, including the secret layout and the epoch | "every key-shaping parameter" (REPORT 4.2 item 2); the layouts then give unrelated keys |
 | D3 | signer-only address types 9, 10, 11; surrogates keep leanVM's type 8 with j in word 3 | domain separation by the type word, the mechanism of all other calls; type 8 equals leanVM's for its contiguous case |
 | D4 | kept set by 24-bit fields of PRF2 blocks, first occurrences, sorted (3.2) | exact uniformity with no modular reduction; 205 perms; bounded 8 KB RAM |
-| D5 | default secret layout 2 (two per PRF) | −8,736 perms per signature, −65,536 per key; the timing model assumes it; layout 1 stays as the oracle-identical option |
-| D20 | secret layout 3: eight secrets from the first 128 bytes of one sponge output block (PRF8), address types 12 and 13, enc byte 3 (3.4) | −6,552 perms per signature and −49,152 per key against layout 2; one squeeze of Keccak[c = 512] within its rate, so the sponge's indifferentiability bound applies unchanged; a build option beside layout 2 until the device confirms the gain |
+| D5 | secret layout 2 (two per PRF): the default of apps 0.1 to 0.2.x and of the main vectors; since 0.3.0 a build option beside the default layout 3 (D20) | −8,736 perms per signature, −65,536 per key against layout 1; the campaign's timing model assumes it; layout 1 stays as the oracle-identical option |
+| D20 | secret layout 3: eight secrets from the first 128 bytes of one sponge output block (PRF8), address types 12 and 13, enc byte 3 (3.4) | −6,552 perms per signature and −49,152 per key against layout 2; one squeeze of Keccak[c = 512] within its rate, so the sponge's indifferentiability bound applies unchanged; **the default since app 0.3.0** (Makefile, both build modes): the device confirmed the gain on 2026-11-12 (app 0.2.2, second version: key generation 90.8 s, 50 signatures in 11.29 s mean, 5,957 permutations/s, all verified; layout 2 on 2026-11-11: 102.3 s and 11.91 s), so the device's key and signatures now use it; layout 2 stays buildable |
 | D6 | flash cache = all kept leaf values + levels 12..23 whole (163,808 B), not the model's 1,024-node plan | path 21 perms on average instead of ≈ 1,035; 171.5 KB of the 400 KB window |
 | D7 | R_t = R0 + t mod 2^128 (big-endian), R0 = PRF_msg(SK.prf, opt_rand, M) once | "varied arithmetically", one perm per attempt; R reveals nothing about t to a party that sees only signatures, since R0 is secret and uniform (the host, which times the device, is another matter: 4.3, 4.7) |
 | D8 | coin by rejection on 24-bit draws, accept iff u < 2^11 − s | exact β(s), integer only |

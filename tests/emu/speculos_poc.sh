@@ -3,7 +3,7 @@
 # one NVM image (key generation interrupted by a restart, then the key and the state surviving
 # a restart). See tests/emu/speculos_poc.py.
 #
-#   tests/emu/speculos_poc.sh [test.elf [device.elf]]   # default: dist/leansphincs-poc-{test,device}.elf (scripts/build-dist.sh)
+#   tests/emu/speculos_poc.sh [test.elf [device.elf]]   # default: dist/leansphincs-poc-{test,device}-layout3.elf (scripts/build-dist.sh)
 #
 # Then a fourth run on the image with its state page overwritten with zeros (signing must be
 # refused), and the device-mode build started on the test build's image (the key must not load).
@@ -12,8 +12,8 @@
 # $POC_RUN_DIR/speculos_poc.json (default: env/run/poc-<pid>/). Speculos picks a free port.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-ELF="$(realpath "${1:-$ROOT/dist/leansphincs-poc-test.elf}")"
-DEV_ELF="${2:-$ROOT/dist/leansphincs-poc-device.elf}"
+ELF="$(realpath "${1:-$ROOT/dist/leansphincs-poc-test-layout3.elf}")"
+DEV_ELF="${2:-$ROOT/dist/leansphincs-poc-device-layout3.elf}"
 RUN="${POC_RUN_DIR:-${LEDGER_POC_ENV:-$ROOT/env}/run/poc-$$}"
 mkdir -p "$RUN"
 cd "$RUN"   # Speculos writes main_nvram.bin to the current directory
