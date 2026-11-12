@@ -19,11 +19,6 @@ include $(BOLOS_SDK)/Makefile.target
 #                     single-block fast paths
 #   KECCAK_PERM=1     the base app's Keccak-f (keccak_thumb2.S); 2 (default): the second version
 #                     (keccak_v2_thumb2.S). Both are linked; BENCH times both.
-#                     3, 4: v3a, v3b (keccak_v3_thumb2.S, scripts/gen_keccak_v3.py: the rho rotations
-#                     folded into operands; the prepared states are in the v3 representation). Only
-#                     the selected one is linked in a device-mode build; a test build links both and
-#                     the timing probes (BENCH 33 and 35). scripts/build-dist.sh of this copy
-#                     builds dist/ with 4. Not measured on a device yet.
 # scripts/build-dist.sh builds both modes into dist/ under distinct file names.
 LS_TEST_MODE ?= 0
 LS_NEVER_REUSE ?= 0

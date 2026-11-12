@@ -36,13 +36,10 @@ print("PASS  M0 paths: 22 BENCH rows (modes 6 to 17, fast and generic), response
 L = r["M0"]["layouts"]   # BENCH 18 to 20: PRF8, FORS trees and WOTS+C keys with the secrets of layouts 1, 2, 3
 assert "absent" not in L and sum(1 for x in L.values() if isinstance(x, dict) and x.get("result_checked")) == 7, L
 print("PASS  M0 layouts: 7 BENCH rows (PRF8; a FORS tree and a WOTS+C key per secret layout), responses equal to the reference")
-v = r["M0"]["perm_variants"]   # BENCH 32 to 34 (bench_perm.c): present in a test build, every answer checked
-rows = sorted(k for k, row in v.items() if isinstance(row, dict) and "us_each" in row)
-assert v["refused"] == [] and rows == ["base_v1", "signer_global_0_mod_32", "signer_stack", "v2_reference", "v3a", "v3b"] and all(v[k]["result_checked"] and v[k]["mode"] in (32, 33) for k in rows), v
-pr = r["M0"]["probes"]         # BENCH 35: the timing probes
-prow = [k for k, row in pr.items() if isinstance(row, dict) and "ns_per_instruction" in row]
-assert pr["refused"] == [] and len(prow) == 15 and r["M0"]["rows_refused"] == [], pr
-print(f"PASS  M0 perm_variants: 6 BENCH rows (modes 32 and 33), answers checked, the signer on {v['build']['signer_permutation']}; 15 probe rows (mode 35); no row refused")
+v = r["M0"]["perm_variants"]   # BENCH 32 (bench_perm.c): present in a test build, both answers checked
+rows = sorted(k for k, x in v.items() if isinstance(x, dict) and "mode" in x)
+assert "absent" not in v and rows == ["state_global_0_mod_32", "v2_reference"] and all(v[k]["result_checked"] and v[k]["mode"] == 32 for k in rows), v
+print("PASS  M0 perm_variants: 2 BENCH rows (mode 32, P2 0 and 1), answers checked; no other row")
 assert all(s["verified"] and s["equals_reference"] and s["state_count_after"] in (1023, 1024) for s in r["M3"]["signatures"])
 assert r["M5"]["verdict"].startswith("SURVIVED"), r["M5"]["verdict"]
 assert not r["meta"]["measured"]
@@ -97,7 +94,7 @@ print(f"PASS  M4 with the emulator killed DURING slice {c['answered_apdus_before
 PY
 # The safety review's rules for the measurement script (2026-11-11): by default M4 asks for NO
 # power cut and runs the key generation to its end; a cut is opt-in (--power-cut); M1's longest
-# probe is 32 s and never above the app's cap (250,000 permutations; 183,673 in a v3 build); 64 s is refused.
+# probe is 32 s and never above the app's cap of 250,000 permutations; 64 s is refused.
 rm -f main_nvram.bin
 start_emu --save-nvram   # a fresh NVM
 OUT3="$RUN/poc_bench_default.json"; rm -f "$OUT3"
@@ -112,9 +109,8 @@ r = json.load(open(sys.argv[1]))
 n_kg = {2: 51, 3: 47}[r["meta"]["info"]["params"]["secret_layout"]]
 m4, m1 = r["M4"], r["M1"]
 assert m4["power_cut"].startswith("none") and m4["public_key_equals_vector"] and m4["n_apdus"] == n_kg and "cut" not in m4, m4
-cap = 183673 if r["meta"]["keccak_perm"] >= 3 else 250000   # a v3 build prices its permutation at 3/2 (main.c PERM_COST)
-assert m1["max_probe_s"] == 32 and m1["app_cap_permutations"] == cap and "2026-11-11" in m1["proven_once"], m1
-assert all(p["ok"] and p["permutations"] <= cap and p["target_s"] <= 32 for p in m1["probes"]) and m1["probes"], m1
+assert m1["max_probe_s"] == 32 and m1["app_cap_permutations"] == 250000 and "2026-11-11" in m1["proven_once"], m1
+assert all(p["ok"] and p["permutations"] <= 250000 and p["target_s"] <= 32 for p in m1["probes"]) and m1["probes"], m1
 print(f"PASS  defaults: M4 ran the key generation to its end ({n_kg} APDUs, the vector's key) and asked for no power cut; "
       f"M1: {len(m1['probes'])} probes, the longest {max(p['target_s'] for p in m1['probes']):g} s of device time "
       f"({max(p['permutations'] for p in m1['probes']):,} permutations), none above the app's cap; 64 s: proven once, not probed")

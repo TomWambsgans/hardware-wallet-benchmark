@@ -223,92 +223,6 @@ def fast_paths(emu, counts, cases=100):
     assert generic or not any(res.values()), "a PRF fast path leaves secret-dependent stack behind"
 
 
-def v3_tables():
-    """KECCAK_V3A_ROT / KECCAK_V3B_ROT of keccak_v3_rot.h: the rotation of each state word."""
-    import re
-    text = (pathlib.Path(__file__).resolve().parents[2] / "ledger-app/src/crypto/keccak_v3_rot.h").read_text()
-    text = text.replace("\\\n", " ")
-    out = {}
-    for m in re.finditer(r"#define KECCAK_V3([AB])_ROT\s+\{([^}]*)\}", text):
-        out[m.group(1).lower()] = [int(x) for x in m.group(2).split(",")]
-    assert sorted(out) == ["a", "b"] and all(len(v) == 50 for v in out.values())
-    return out
-
-
-def ror32(x, k):
-    k %= 32
-    return ((x >> k) | (x << (32 - k))) & M32 if k else x
-
-
-def v3_checks(emu, rc, counts, cases=300):
-    """keccak_v3_thumb2.S, both variants: every entry point against the reference, in the v3
-    representation (word w rotated right by the table's P[w]) where the entry point uses it."""
-    for sfx, P in v3_tables().items():
-        enc = lambda words: struct.pack("<50I", *(ror32(w, P[i]) for i, w in enumerate(words)))
-        dec = lambda raw: struct.pack("<50I", *(ror32(w, 32 - P[i]) for i, w in enumerate(struct.unpack("<50I", raw))))
-        frm, inplace = f"keccakf1600_v3{sfx}_from_asm", f"keccakf1600_v3{sfx}_asm"
-        for case in range(cases):
-            lanes = struct.unpack("<25Q", os.urandom(200)) if case else (0,) * 25
-            plain = interleaved(lanes)
-            words = struct.unpack("<50I", plain)
-            want = interleaved(keccakf_ref(lanes))
-            # the conversions, to another buffer and in place
-            emu.put(BUF_IN, plain), emu.put(BUF_S, os.urandom(200))
-            emu.call(f"keccak_v3{sfx}_enc_asm", BUF_S, BUF_IN)
-            assert emu.get(BUF_S, 200) == enc(words) and emu.get(BUF_IN, 200) == plain
-            emu.call(f"keccak_v3{sfx}_dec_asm", BUF_S, BUF_S)
-            assert emu.get(BUF_S, 200) == plain
-            emu.call(f"keccak_v3{sfx}_enc_asm", BUF_IN, BUF_IN)
-            assert emu.get(BUF_IN, 200) == enc(words)
-            # from a prepared state to an output state; the input stays
-            emu.put(BUF_S, os.urandom(200))
-            counts[frm] = emu.call(frm, BUF_S, rc, BUF_IN)
-            assert dec(emu.get(BUF_S, 200)) == want and emu.get(BUF_IN, 200) == enc(words)
-            # onto itself
-            emu.call(frm, BUF_IN, rc, BUF_IN)
-            assert dec(emu.get(BUF_IN, 200)) == want
-            # in place on a plain interleaved state
-            emu.put(BUF_S, plain)
-            counts[inplace] = emu.call(inplace, BUF_S, rc)
-            assert emu.get(BUF_S, 200) == want
-            # the one-block hash
-            block = os.urandom(64)
-            n = os.urandom(1)[0] % 65
-            emu.put(BUF_M, block[:n].ljust(64, b"\0"))
-            counts[f"keccak256_oneblock16_v3{sfx}_asm"] = emu.call(f"keccak256_oneblock16_v3{sfx}_asm", BUF_H, BUF_M, n, rc)
-            assert emu.get(BUF_H, 16) == keccak256(block[:n])[:16]
-        # the chain's assembly: head words 2..7 and the value (state words 8..11) in the v3 form
-        for steps in (1, 2, 3, 7, 20):
-            head = os.urandom(32) + bytes(32)
-            v = os.urandom(16)
-            p = int.from_bytes(os.urandom(4), "little") % (1 << 32 if steps == 20 else 1 << 16)
-            lanes = struct.unpack("<4Q", head[:32])
-            hw = [w for lane in lanes for w in interleave(lane)]
-            hw[0] = interleave(int.from_bytes(head[:4], "little"))[0] | interleave(int.from_bytes(head[:4], "little"))[1] << 16
-            hw = hw[:2] + [ror32(w, P[i]) for i, w in enumerate(hw) if i >= 2]
-            emu.put(BUF_IN, struct.pack("<8I", *hw))
-            vw = [w for lane in struct.unpack("<2Q", v) for w in interleave(lane)]
-            emu.put(BUF_H, struct.pack("<4I", *(ror32(w, P[8 + i]) for i, w in enumerate(vw))))
-            counts[f"keccak256_chain16_v3{sfx}_asm, {steps} steps"] = emu.call(f"keccak256_chain16_v3{sfx}_asm", BUF_H, BUF_IN, p, steps, rc)
-            blk = bytearray(head[:48])
-            for k in range(steps):
-                blk[4:8] = ((p + k) & M32).to_bytes(4, "little")
-                blk[32:48] = v
-                v = keccak256(bytes(blk))[:16]
-            expect = [w for lane in struct.unpack("<2Q", v) for w in interleave(lane)]
-            got = [ror32(w, 32 - P[8 + i]) for i, w in enumerate(struct.unpack("<4I", emu.get(BUF_H, 16)))]
-            assert got == expect, (sfx, steps)
-        # the benchmark's selector: variant 3 / 4 permutes in that variant's own representation
-        num = {"a": 3, "b": 4}[sfx]
-        lanes = struct.unpack("<25Q", os.urandom(200))
-        emu.put(BUF_S, enc(struct.unpack("<50I", interleaved(lanes))))
-        emu.call("keccak_bench_permute", BUF_S, num, 2)
-        emu.call("keccak_bench_decode", BUF_S, num)
-        assert emu.get(BUF_S, 200) == interleaved(keccakf_ref(keccakf_ref(lanes)))
-    print(f"keccak_v3_thumb2.S: v3a and v3b, 6 entry points each, match the reference on {cases} random states "
-          "(conversions, from, onto itself, in place, one-block hash) and chains of 1 to 20 steps")
-
-
 def main():
     emu = Emu()
     emu.call("keccak_setup")
@@ -401,14 +315,6 @@ def main():
     emu.put(STACK_TOP - 400, b"\xA5" * 400)
     emu.call("keccak_stack_wipe_asm", 96)
     assert emu.get(STACK_TOP - 400, 400) == b"\xA5" * 16 + bytes(384)
-    if "keccakf1600_v3a_from_asm" in emu.sym:
-        v3_checks(emu, rc, counts)
-        for num in (1, 2):   # the benchmark's loops over the two older permutations
-            lanes = struct.unpack("<25Q", os.urandom(200))
-            emu.put(BUF_S, interleaved(lanes))
-            emu.call("keccak_bench_permute", BUF_S, num, 3)
-            emu.call("keccak_bench_decode", BUF_S, num)
-            assert emu.get(BUF_S, 200) == interleaved(keccakf_ref(keccakf_ref(keccakf_ref(lanes))))
     fast_paths(emu, counts)
     print("all 5 assembly functions match the reference on 300 random inputs and honour the calling convention;")
     print("the Keccak-256 sponge matches over 0 to 400 bytes; the fused chain matches for 0 to 8 steps")

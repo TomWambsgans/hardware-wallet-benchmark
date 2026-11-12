@@ -27,7 +27,6 @@
 
 #include <stdint.h>
 
-#include "keccak.h"  // KECCAK_V3: the layout of ls_th_t
 #include "ls_hash.h"
 
 #ifndef LS_HASH_FAST
@@ -47,10 +46,6 @@ void ls_val_to_bytes(uint8_t out[LS_N], const ls_val_t *v);
 typedef struct {
     uint32_t s[50];
     uint32_t type, key_pair, word2;  // the address words the state holds now
-#if KECCAK_V3
-    uint32_t u2;  // word2 as lane 5 holds it (keccak_unzip32 of its big-endian bytes): lane 5 is
-                  // rewritten as two whole state words, never merged into the rotated ones
-#endif
 } ls_th_t;
 
 void ls_th_init(ls_th_t *t, const uint8_t pk_seed[LS_N]);

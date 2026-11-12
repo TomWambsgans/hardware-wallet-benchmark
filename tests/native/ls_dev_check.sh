@@ -85,7 +85,7 @@ echo "ls_dev.o, arm-none-eabi-gcc -Os (text data bss): $(arm-none-eabi-size /tmp
 echo "largest stack frames of ls_dev.c, bytes (arm-none-eabi-gcc -Os):"
 awk -F'\t' '{print "  " $2, $1}' /tmp/o/ls_dev.su | sort -k1,1 -rn | head -8
 cp /tmp/o/*.su /work/ 2>/dev/null || true
-CORE="$S/keccak.c $S/keccak_thumb2.S $S/keccak_v2_thumb2.S $S/keccak_v3_thumb2.S $S/ls_hash.c $S/ls_hash_fast.c $S/ls_wots.c $S/ls_fors.c $S/ls_merkle.c $S/ls_verify.c $S/ls_dev.c"
+CORE="$S/keccak.c $S/keccak_thumb2.S $S/keccak_v2_thumb2.S $S/ls_hash.c $S/ls_hash_fast.c $S/ls_wots.c $S/ls_fors.c $S/ls_merkle.c $S/ls_verify.c $S/ls_dev.c"
 arm-none-eabi-gcc $ARCH $LS_EXTRA_DEFS -std=gnu99 -O2 -w --specs=rdimon.specs -DLS_TEST_MODE=1 -DLS_FAULT_INJECT -I $S -I $T $T/ls_dev_cli.c $CORE -o /work/ls_dev_cli
 arm-none-eabi-gcc $ARCH $LS_EXTRA_DEFS -std=gnu99 -O2 -w --specs=rdimon.specs -DLS_TEST_MODE=1 -DLS_FAULT_INJECT -DLS_DEV_LAYOUT=3 -I $S -I $T $T/ls_dev_cli.c $CORE -o /work/ls_dev_cli_layout3
 SH

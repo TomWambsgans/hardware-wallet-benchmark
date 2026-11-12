@@ -42,7 +42,7 @@ cat /tmp/o/ls_*.su | awk -F'\t' '{print "  " $2, $1}' | sort -k1,1 -rn | head -6
 echo "libc symbols the core needs: $(arm-none-eabi-nm -u /tmp/o/ls_hash.o /tmp/o/ls_wots.o /tmp/o/ls_fors.o /tmp/o/ls_merkle.o /tmp/o/ls_verify.o | awk '$1 == "U" {print $2}' | sort -u | grep -v '^ls_\|^keccak\|^g_ls' | tr '\n' ' ')"
 echo "clang, SDK-like target (armv8m.main, cortex-m35p, -Oz, -fropi -frwpi): compiled, no warning; needs: $(arm-none-eabi-nm -u /tmp/o/*.clang.o | awk '$1 == "U" {print $2}' | sort -u | grep -v '^ls_\|^keccak\|^g_ls' | tr '\n' ' ')"
 # The tests, with the assembly Keccak.
-CORE="$S/keccak.c $S/keccak_thumb2.S $S/keccak_v2_thumb2.S $S/keccak_v3_thumb2.S $S/ls_hash.c $S/ls_hash_fast.c $S/ls_wots.c $S/ls_fors.c $S/ls_merkle.c $S/ls_verify.c"
+CORE="$S/keccak.c $S/keccak_thumb2.S $S/keccak_v2_thumb2.S $S/ls_hash.c $S/ls_hash_fast.c $S/ls_wots.c $S/ls_fors.c $S/ls_merkle.c $S/ls_verify.c"
 FLAGS="$ARCH $LS_EXTRA_DEFS -std=gnu99 -O2 -w --specs=rdimon.specs -I $S -I $T"
 arm-none-eabi-gcc $FLAGS $T/ls_test_vectors.c $CORE -o /work/ls_test_p99r.thumb2.elf
 arm-none-eabi-gcc $FLAGS -DLS_H=8 $T/ls_test_sign.c $CORE -o /work/ls_sign_h8.thumb2.elf

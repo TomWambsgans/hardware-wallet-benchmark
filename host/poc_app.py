@@ -22,20 +22,20 @@ SW_NO_KEY, SW_EXHAUSTED, SW_STATE, SW_FAULT, SW_CEILING, SW_SEQUENCE, SW_NOT_TES
     0x6985, 0xB001, 0xB002, 0xB003, 0xB004, 0xB005, 0xB006, 0xB007
 SW_WRONG_LENGTH, SW_WRONG_P1P2 = 0x6700, 0x6A86
 SW_OVER_CAP = 0xB008   # a step budget or a BENCH count above the app's cap: refused before any work
+APP_VERSION = "0.3.0"   # the only app version the host scripts talk to (host/poc_bench.py, scripts/device-session.sh)
 
 # The app's caps on ONE APDU (ledger-app/src/main.c; safety review of 2026-11-11). The longest APDU
 # that ever computed on a device took 64 s (M1, 2026-11-11); an app fault or an unexpected reset
 # may wipe the device (SAFETY.md). The firmware refuses anything above these with B008; this
 # module refuses to SEND it (ValueError), so that a typing mistake never reaches the device.
-STEP_BUDGET_MAX = 250_000            # permutations of one KEYGEN / SIGN step (test build), second version
-STEP_BUDGET_MAX_V3 = 166_000         # the same in a build whose signer runs v3 (KECCAK_PERM 3, 4)
+# Priced for the second version of the permutation (KECCAK_PERM 2), the only optimized one since
+# 0.3.0: 162.5 us a permutation measured on the device (2026-11-11 and 2026-11-12), 174 us a
+# permutation in a key-generation slice; 250,000 permutations = 43.5 s at most.
+STEP_BUDGET_MAX = 250_000            # permutations of one KEYGEN / SIGN step (test build)
 BENCH_MAX_US, BENCH_MAX_COUNT = 45_000_000, 250_000
 BENCH_MAX_WRITES, BENCH_MAX_WRITES_16K = 64, 8   # BENCH 4: P2 = 0, 1 / P2 = 2
-# Units that run the signer's permutation; with KECCAK_PERM 3 or 4 priced at 3/2 (main.c PERM_COST).
-_BENCH_UNIT_US = {0: 163, 32: 163, 15: 165, 16: 165, 2: 180, 9: 180, 12: 535, 17: 495,
+_BENCH_UNIT_US = {0: 163, 6: 163, 7: 163, 32: 163, 15: 165, 16: 165, 2: 180, 9: 180, 5: 1210, 12: 535, 17: 495,
                   19: 3071 * 215, 20: 264 * 215}   # every other mode: 215 (one hash)
-# Units that do not depend on the build's permutation.
-_BENCH_FIXED_US = {5: 1210, 6: 163, 7: 163, 33: 245, 35: 25}
 
 
 def is_refusal(e: BaseException) -> bool:
@@ -47,23 +47,12 @@ def is_refusal(e: BaseException) -> bool:
     return getattr(e, "sw", None) == SW_WRONG_P1P2
 
 
-def step_budget_max(keccak_perm: int = 2) -> int:
-    return STEP_BUDGET_MAX_V3 if keccak_perm >= 3 else STEP_BUDGET_MAX
-
-
-def bench_count_max(mode: int, p2: int = 0, keccak_perm: int = 2) -> int:
+def bench_count_max(mode: int, p2: int = 0) -> int:
     """The largest BENCH count the app accepts for a mode: the same table as main.c's
-    bench_count_max (tests/emu/speculos_caps.sh checks the two against each other). keccak_perm:
-    the build's KECCAK_PERM (BENCH 34 of a test build; PocApp.detect_perm)."""
+    bench_count_max (tests/emu/speculos_caps.sh checks the two against each other)."""
     if mode == 4:
         return BENCH_MAX_WRITES_16K if p2 == 2 else BENCH_MAX_WRITES
-    if mode in _BENCH_FIXED_US:
-        us = _BENCH_FIXED_US[mode]
-    else:
-        us = _BENCH_UNIT_US.get(mode, 215)
-        if keccak_perm >= 3:
-            us = (us * 3 + 1) // 2
-    return min(BENCH_MAX_COUNT, BENCH_MAX_US // us)
+    return min(BENCH_MAX_COUNT, BENCH_MAX_US // _BENCH_UNIT_US.get(mode, 215))
 
 
 FLAG_TEST_MODE, FLAG_NEVER_REUSE, FLAG_STATE_OK, FLAG_KEYGEN_RUNS, FLAG_SIGN_RUNS, FLAG_SIG_READY, FLAG_OTHER_MODE, \
@@ -89,8 +78,8 @@ def be(b: bytes) -> int:
 
 # How long the host waits for ONE answer before it raises TimeoutError (and the session stops).
 # 60 s (device-safety review of 2026-11-12, change 6; it was 600 s): above the app's caps, which
-# bound one APDU to about 45 s at the priced unit costs (and the session stops in M0 if v3a is
-# slower than the 245 us those caps assume), and below the 64 s that one APDU has computed once on
+# bound one APDU to about 45 s at the priced unit costs (and the session stops in M0 if the
+# permutation measures slower than the 180 us at which 250,000 of them take 45 s), and below the 64 s that one APDU has computed once on
 # this device (2026-11-11), the only length proven not to hurt it. An answer later than that is
 # the "first abnormal sign" of DEVICE-SESSION.md, not something to wait ten minutes for. The
 # slices of M3 / M4 take 2 to 3 s, M0's rows under 1 s, M1's longest probe 32 s at M0's rate.
@@ -155,26 +144,9 @@ class PocApp:
             out["tagless_skips"] = be(b[at + 8:at + 12])
         return out
 
-    # The build's KECCAK_PERM, which sets the caps (main.c PERM_COST). 2 until detect_perm() has
-    # asked: an assumption that is never above the truth for a 0.2.1 build (no v3) and that a v3
-    # build refuses with B008 where it is too high, before any work.
-    keccak_perm = 2
-
-    def detect_perm(self) -> int:
-        """Test build: BENCH 34 (no computation) answers the build's switches, byte 0 KECCAK_PERM.
-        A build without mode 34 (0.2.1, device-mode builds) answers 6A86: the caps of 2."""
-        try:
-            resp, _ = self.timed(INS_BENCH, 34, 0, (0).to_bytes(4, "big"))
-            self.keccak_perm = resp[0]
-        except Exception as e:  # noqa: BLE001 - only a refusal of the mode is expected here
-            if not is_refusal(e):
-                raise
-            self.keccak_perm = 2
-        return self.keccak_perm
-
     def bench(self, mode: int, count: int, p2: int = 0):
         """Returns (response, seconds). A count above the app's cap is not sent."""
-        cap = bench_count_max(mode, p2, self.keccak_perm)
+        cap = bench_count_max(mode, p2)
         if count > cap:
             raise ValueError(f"BENCH mode {mode} P2 {p2}: count {count:,} is above the app's cap of "
                              f"{cap:,} (one APDU must stay under about 45 s; not sent)")
@@ -183,7 +155,7 @@ class PocApp:
     def _budget_data(self, budget: int | None) -> bytes:
         if budget is None:
             return b""
-        cap = step_budget_max(self.keccak_perm)
+        cap = STEP_BUDGET_MAX
         if budget > cap:
             raise ValueError(f"step budget {budget:,} is above the app's cap of {cap:,} permutations (not sent)")
         return budget.to_bytes(4, "big")

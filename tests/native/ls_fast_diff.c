@@ -314,27 +314,17 @@ int main(int argc, char **argv) {
             for (uint32_t j = 0; j < 50; j++) {
                 in[j] = keep[j] = rnd();
             }
-            // keccak_permute_from works in the permutation's representation (KECCAK_PERM 3, 4: the
-            // v3 one; keccak_state_encode / decode do nothing otherwise): in and keep hold the
-            // encoded input, plain its plain form; outputs are decoded before they are compared.
-            uint32_t plain[50];
-            memcpy(plain, in, sizeof(in));
-            keccak_state_encode(in);
-            keccak_state_encode(keep);
             keccak_permute_from(out, in);
             same("permute_from leaves its input", in, keep, sizeof(in), i);
-            keccak_state_decode(out);
-            memcpy(in, plain, sizeof(in));
             keccak_permute(in);
             same("permute_from vs permute", out, in, sizeof(in), i);
-            memcpy(in, plain, sizeof(in));
+            memcpy(in, keep, sizeof(in));
             keccak_permute_variant(in, 1);
             same("permutation variant 1", out, in, sizeof(in), i);
-            memcpy(in, plain, sizeof(in));
+            memcpy(in, keep, sizeof(in));
             keccak_permute_variant(in, 2);
             same("permutation variant 2", out, in, sizeof(in), i);
             keccak_permute_from(keep, keep);
-            keccak_state_decode(keep);
             same("permute_from in place", out, keep, sizeof(in), i);
         }
     }

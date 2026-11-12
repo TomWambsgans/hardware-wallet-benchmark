@@ -25,14 +25,12 @@ case "${1:-}" in
 esac
 MODE="$1"
 # Second argument "layout3": the build with secret layout 3 (SPEC 3.4; dist/leansphincs-poc-$MODE-layout3.*).
-# "layout3-v3a": the same with the v3a permutation (KECCAK_PERM=3; dist/leansphincs-poc-$MODE-layout3-v3a.*).
 # Same app name as the layout-2 build of that mode, so it replaces it; a key made by one is not
 # loaded by the other (the header records the layout).
 case "${2:-}" in
     "") ;;
     layout3) MODE="$MODE-layout3" ;;
-    layout3-v3a) MODE="$MODE-layout3-v3a" ;;
-    *) echo "usage: $0 device|test [layout3|layout3-v3a]" >&2; exit 2 ;;
+    *) echo "usage: $0 device|test [layout3]" >&2; exit 2 ;;
 esac
 export APP_NAME
 

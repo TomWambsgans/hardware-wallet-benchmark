@@ -13,9 +13,10 @@ merges into it.
 SAFETY (SAFETY.md; safety review of 2026-11-11). Any crash of an unsigned app may wipe the device,
 and repeated unexpected resets are what Ledger's "protection mode" is reported to count. Run this
 only on a device set up with a THROWAWAY recovery phrase. Nothing here asks for a power cut unless
---power-cut is given. The app (version 0.2.1 and later) refuses a BENCH count or a step budget
-that would make one APDU work longer than about 45 s (status B008), and host/poc_app.py does not
-send one; this script refuses an older app.
+--power-cut is given. The app refuses a BENCH count or a step budget that would make one APDU
+work longer than about 45 s (status B008), and host/poc_app.py does not send one; this script
+talks only to app version 0.3.0 (its caps are the ones host/poc_app.py computes) and refuses
+any other.
     .venv/bin/python host/poc_bench.py --only M5 --m5 after    # after the reinstall (see M5 below)
 
 STOP AT THE FIRST ERROR (device-safety review of 2026-11-12). Every timeout (no answer within
@@ -23,8 +24,9 @@ poc_app.APDU_TIMEOUT_S = 60 s), USB / HID error and unexpected status word ends 
 non-zero exit, after saving what was measured and a "stopped" record in the result file; nothing
 more is sent. The only exceptions a step records and goes on after: the status word 6A86 ("this
 build has no such BENCH mode") in M0's rows, and, with --power-cut only, the dead link of the
-deliberate cut in M4. M1 stops at its first failed probe. M0 stops if a permutation the app's caps
-price at 245 us measures slower (host/poc_bench_perm.py, CAP_PRICED_US).
+deliberate cut in M4. M1 stops at its first failed probe. M0 stops if the bare permutation
+measures slower than 180 us, the speed at which the app's cap of 250,000 permutations would pass
+45 s (host/poc_bench_perm.py, CAP_LIMIT_US).
 
   M0  permutation rate: bare Keccak-f, F (64 bytes), a chain, H (80 bytes), the OS's Keccak-256; then
       ("paths") the base's and the second Keccak-f, and F, H, PRF, Enc, H_msg, a 3-step chain, 1,000 grind
@@ -86,9 +88,9 @@ from poc_app import (BENCH_CHAIN3, BENCH_CHAIN3_CTX, BENCH_COUNTER, BENCH_ENC, B
 from poc_app import (APP_NAME, BENCH_CHAIN, BENCH_F, BENCH_H, BENCH_NVM, BENCH_OS_KECCAK, BENCH_PERM,  # noqa: E402
                      NVM_SIZES, PHASES, PocApp)
 from poc_app import BENCH_FORS_TREE, BENCH_PRF8, BENCH_WOTS_PK  # noqa: E402
-from poc_app import bench_count_max, is_refusal  # noqa: E402
+from poc_app import APP_VERSION, bench_count_max, is_refusal  # noqa: E402
 
-from poc_bench_perm import CAP_PRICED_US, m0_perm_variants, m0_probes  # noqa: E402
+from poc_bench_perm import CAP_LIMIT_US, m0_perm_variants  # noqa: E402
 
 VECTORS = REPO / "vectors" / "leansphincs-p99r" / "vectors.json"
 BUDGET_P99_S, BUDGET_HARD_S, BUDGET_KEYGEN_S = 32.0, 35.0, 180.0
@@ -312,15 +314,12 @@ def m0(app: PocApp, rtt: float, count: int = 2000, out: dict | None = None) -> d
     out["reference_rate_per_second"] = 5800  # the base app author's device measurement (PHASE3-LEDGER.md 4)
     out["paths"] = m0_fast(app, rtt, count)
     out["layouts"] = m0_layouts(app, rtt)   # BENCH 18 to 20: PRF8, FORS trees and WOTS+C keys per secret layout
-    # BENCH 32 to 34: the signer's permutation with its state on the stack and in an aligned global, each
-    # permutation by number (base, second version = the reference, v3a, v3b), the build's switches; BENCH 35:
-    # the timing probes (poc_bench_perm.py). A row the app refuses is recorded as refused, never dropped.
-    # Stops (CapAssumptionBroken) right after a row the caps price at 245 us measures slower (change 5).
+    # BENCH 32: the signer's permutation with its state on the stack and in an aligned global
+    # (poc_bench_perm.py). A row the app refuses is recorded as refused, never dropped. Stops
+    # (CapAssumptionBroken) right after a row that measures above 180 us (change 5).
     out["perm_variants"] = {}
-    m0_perm_variants(app, rtt, count, out=out["perm_variants"], stop_above_us=CAP_PRICED_US)
-    out["probes"] = {}
-    m0_probes(app, rtt, out=out["probes"])
-    refused = out["perm_variants"]["refused"] + ["probe " + n for n in out["probes"]["refused"]]
+    m0_perm_variants(app, rtt, count, out=out["perm_variants"], stop_above_us=CAP_LIMIT_US)
+    refused = out["perm_variants"]["refused"]
     out["rows_refused"] = refused
     if refused:
         print("  M0: NOT MEASURED (refused by the app): " + ", ".join(refused))
@@ -348,7 +347,7 @@ def m1(app: PocApp, rtt: float, perms_per_s: float, max_s: float, out: dict | No
     never more than app.timeout_s (60 s)."""
     out = {} if out is None else out
     probes, t = [], 1.0
-    cap = bench_count_max(BENCH_PERM, 0, app.keccak_perm)
+    cap = bench_count_max(BENCH_PERM, 0)
     max_s = min(max_s, M1_MAX_S)
     print(f"  M1 probes up to {max_s:g} s; {M1_NOTE_64S}", flush=True)
     out.update({"probes": probes, "max_probe_s": max_s, "app_cap_permutations": cap, "proven_once": M1_NOTE_64S})
@@ -698,15 +697,13 @@ def main(argv=None):
                          "build: scripts/load.sh test installs and opens it (dist/leansphincs-poc-test.apdu)")
     app = PocApp(transport)
     info = app.info()
-    if tuple(int(x) for x in info["version"].split(".")) < (0, 2, 1):
-        raise SystemExit(f"this app is version {info['version']}: it predates the caps of 2026-11-11 (a BENCH count or a "
-                         "step budget is not bounded by the app). Send it nothing more; delete it and load the current "
+    if info["version"] != APP_VERSION:
+        raise SystemExit(f"this app is version {info['version']}, not {APP_VERSION}: an older build (0.1 / 0.2.0 have no "
+                         "caps on a BENCH count or a step budget; 0.2.x builds have other caps and BENCH modes than "
+                         "host/poc_app.py computes). Send it nothing more; delete it and load the current "
                          "dist/leansphincs-poc-test.apdu with scripts/load.sh test (SAFETY.md)")
     if not info["test_mode"]:
         raise SystemExit("this app is not a test build: load dist/leansphincs-poc-test.apdu (scripts/load.sh test)")
-    # The build's permutation (BENCH 34, no computation): it sets the app's caps (v3 builds: 3/2 of the
-    # second version's unit costs, poc_app.bench_count_max). A 0.2.1 build has no mode 34: 2.
-    keccak_perm = app.detect_perm()
     # The app's secret layout (SPEC 3.4) picks the vector key, the reference's layout, the modelled law
     # and, unless --out names another file, the result file: a layout-3 app never merges into the
     # layout-2 results.
@@ -727,10 +724,10 @@ def main(argv=None):
     res["meta"] = {}
     res["meta"].update({
         "date": datetime.datetime.now().isoformat(timespec="seconds"), "transport": kind, "app": name,
-        "app_version": version, "info": info, "keccak_perm": keccak_perm, "round_trip_ms": rtt * 1e3,
+        "app_version": version, "info": info, "keccak_perm": 2, "round_trip_ms": rtt * 1e3,
         "budgets": {"sign_p99_s": BUDGET_P99_S, "sign_hard_s": BUDGET_HARD_S, "keygen_s": BUDGET_KEYGEN_S},
         "measured": kind == "usb"})
-    print(f"{name} {version} over {kind}; KECCAK_PERM {keccak_perm} (2 second version, 3 v3a, 4 v3b); "
+    print(f"{name} {version} over {kind}; secret layout {info['params']['secret_layout']}; "
           f"round trip {rtt * 1e3:.2f} ms; INFO {info}")
 
     def save():
@@ -806,7 +803,6 @@ def run_step(m, args, res, save, app, transport, rtt, kind, seed, epoch, vec_pk,
                 pass
             transport = wait_for_replug(args)
             app = PocApp(transport)
-            app.detect_perm()
         if args.m4_phase == "begin" and (cut or part.get("idle_stop")):
             print(f"  M4 saved in {out_path}; after the replug run: --only M4 --power-cut --m4-phase resume")
             if cut:

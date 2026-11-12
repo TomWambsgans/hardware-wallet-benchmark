@@ -21,8 +21,7 @@
 //   07 BENCH       P1 = 0 permutations, 1 F, 2 a chain, 3 H, 4 NVM write (P2 = size), 5 the OS's Keccak-256,
 //                  6 to 17 the permutations and hash paths one by one (bench_fast.c; P2 = 1 the generic path);
 //                  test build only: 18 to 20 the secret layouts, 32 the permutation with its state on the
-//                  stack or in a global, 33 a permutation by number (base, second, v3a, v3b), 34 the build's
-//                  switches, 35 a timing probe (bench_perm.c). Every mode is plain computation on the app's data.
+//                  stack or in a global (bench_perm.c). Every mode is plain computation on the app's data.
 //   08 NOP         (USB round-trip baseline)
 //   09 SET_STATE   test mode: preload the state bitmap with s used leaves
 //   0A RESET       data "RESET": erase the key, the state and the kept table
@@ -106,20 +105,7 @@ enum {
 // permutation, 43.5 s at the 174 us a permutation of a measured key-generation slice). A step
 // ends before the unit that would pass its budget, and always does one unit (at most a FORS tree,
 // 2,559 permutations): 250,000 is the bound on the work of one step, give or take that unit.
-//
-// A build whose signer runs the v3 permutation (KECCAK_PERM 3 or 4, keccak_v3_thumb2.S; never run
-// on a device) prices every unit that runs the signer's permutation at 3/2 of the second
-// version's measured cost (PERM_COST): the worst model of notes/ledger-poc/keccak-v3.md (every
-// rotated operand one cycle more: 212.6 us a permutation, times 1.10 if the 1.24 KB loop drifts
-// like the 2 KB cache probe: 234 us) is 1.44 times the 162.5 us measured. Its step budget is
-// 166,000 permutations (43.3 s at 3/2 of 174 us).
-#if KECCAK_PERM >= 3
-#define PERM_COST(us)   (((us) * 3u + 1u) / 2u)
-#define STEP_BUDGET_MAX 166000u
-#else
-#define PERM_COST(us)   (us)
 #define STEP_BUDGET_MAX 250000u
-#endif
 // BENCH: count times the measured cost of one unit of the mode (bench_count_max) stays under
 // 45 s, and the count never exceeds 250,000.
 #define BENCH_MAX_US    45000000u
@@ -473,44 +459,37 @@ static uint32_t bench_count_max(uint8_t p1, uint8_t p2) {
     switch (p1) {
         case 4:
             return p2 == 2 ? BENCH_MAX_WRITES_16K : BENCH_MAX_WRITES;
-        case 5:
-            return BENCH_MAX_US / 1210u;  // the OS's Keccak-256 of 64 bytes: 1,208.2 (not this app's permutation)
+        case 0:
         case 6:
         case 7:
-            us = 163;  // the base's and the second version's permutation by name: 162.5 to 162.8
-            break;
-        case 33:
-            us = 245;  // a permutation by number, v3a and v3b included in every build: 3/2 of 163
-            break;
-        case 35:
-            us = 25;  // one probe pass: 192 register instructions, 3.1 us at one cycle each; 25 allows 8 cycles each
-            break;
-        case 0:
         case 32:
-            us = PERM_COST(163u);  // one permutation of the signer's: 162.5 to 162.8 (second version)
+            us = 163;  // one permutation: 162.5 to 162.8
             break;
         case 15:
         case 16:
-            us = PERM_COST(165u);  // F, H on a prepared state: 164.9
+            us = 165;  // F, H on a prepared state: 164.9
             break;
         case 2:
         case 9:
-            us = PERM_COST(180u);  // a chain step: 163.0, generic 177.6; PRF2 on a prepared state: 179.0
+            us = 180;  // a chain step: 163.0, generic 177.6; PRF2 on a prepared state: 179.0
+            break;
+        case 5:
+            us = 1210;  // the OS's Keccak-256 of 64 bytes: 1,208.2
             break;
         case 12:
-            us = PERM_COST(535u);  // a 3-step chain: 517.8, generic 532.9
+            us = 535;  // a 3-step chain: 517.8, generic 532.9
             break;
         case 17:
-            us = PERM_COST(495u);  // a 3-step chain on a prepared state: 494.0
+            us = 495;  // a 3-step chain on a prepared state: 494.0
             break;
         case 19:
-            us = PERM_COST(3071u * 215u);  // a FORS tree: at most 3,071 permutations (layout 1); 0.66 s
+            us = 3071u * 215u;  // a FORS tree: at most 3,071 permutations (layout 1); 0.66 s
             break;
         case 20:
-            us = PERM_COST(264u * 215u);  // a WOTS+C key: at most 264 permutations (layout 1); 57 ms
+            us = 264u * 215u;  // a WOTS+C key: at most 264 permutations (layout 1); 57 ms
             break;
         default:
-            us = PERM_COST(215u);  // one hash (F, H, PRF, Enc, H_msg, an attempt, a trial, PRF8): at most 214.5; 34: no work
+            us = 215;  // one hash (F, H, PRF, Enc, H_msg, an attempt, a trial, PRF8): at most 214.5
             break;
     }
     n = BENCH_MAX_US / us;
@@ -528,7 +507,7 @@ static void handle_bench(const command_t *cmd) {
     // 1 the generic one, bench_fast.c); every other mode 0. Then the count against the mode's cap
     // (bench_count_max). All checked before any work.
     uint8_t p2_max = 0;
-    if (cmd->p1 >= BENCH_PERM_FIRST && cmd->p1 <= BENCH_PERM_LAST) {  // modes 32 to 35 of a test build (bench_perm.c)
+    if (cmd->p1 >= BENCH_PERM_FIRST && cmd->p1 <= BENCH_PERM_LAST) {  // mode 32 of a test build (bench_perm.c)
         if (cmd->lc != 4) {
             io_send_sw(SW_WRONG_LENGTH);
         } else if (!bench_perm(cmd->p1, cmd->p2, 0, out)) {  // count 0: only "does this build have the mode"
