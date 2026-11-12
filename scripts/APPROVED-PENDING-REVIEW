@@ -1,0 +1,21 @@
+# Builds of app 0.2.2 AWAITING the independent device-safety review. scripts/load.sh does NOT read
+# this file: it loads only what scripts/APPROVED-APDU-SHA256 lists, so every build below is
+# REFUSED until the reviewer moves its line there. Same format: "<sha256>  <file name>".
+#
+# Built 2026-11-12 by scripts/build-dist.sh in data/phase3/combined/tree (twice, identical hashes;
+# notes/ledger-poc/combined.md): 0.2.1 (all safety fixes and caps) + the keccak-v3 permutation,
+# BENCH 33 to 35 in test builds, caps priced for the build's permutation.
+#   leansphincs-poc-*-layout3-v3a.*   KECCAK_PERM=3: the signer runs v3a (never run on a device)
+#   leansphincs-poc-*-layout3.*, leansphincs-poc-{test,device}.*   KECCAK_PERM=2 (the second version)
+# For the device session (DEVICE-SESSION.md) the reviewer needs to approve only the two layout-3
+# TEST builds (.apdu and .elf each): test-layout3-v3a first, then test-layout3.
+# 2026-11-12: those four lines were MOVED to scripts/APPROVED-APDU-SHA256 (safety-review-combined.md,
+# then notes/ledger-poc/session-scripts-fix.md). The eight below stay unapproved.
+cbf192d291329b0af804f5458558eb0c7a043e494961b37b694b1950775f1859  leansphincs-poc-device-layout3-v3a.apdu
+2c03d818056f86913baf92795e14549fe396182855b11569bee6f9fe9d807317  leansphincs-poc-device-layout3-v3a.elf
+d4deae6c1837a7e26876e0241584566bca69c428c9ece878f239a4d35d624e88  leansphincs-poc-device-layout3.apdu
+ab297b8ec9248f1810ecd2da5856851865a3f406f583e0bafd06e5ede667f7c7  leansphincs-poc-device-layout3.elf
+db39eee445564674fbf7c7bebb7efde658e92d95202dded353a22162c3fc24e9  leansphincs-poc-device.apdu
+82ae7afac2329dd63f2ffe6760b88d6d71d051bfb2e15cceca19d2764461834a  leansphincs-poc-device.elf
+4ed3db5fc9011004a58f3092604e643921307f9cde9af2d71a4083f66480673b  leansphincs-poc-test.apdu
+61ebadc6d2a7ec38db1b71d2116c2f9e8a9efb7d6dff3760ed57d4ba3fbfba0d  leansphincs-poc-test.elf

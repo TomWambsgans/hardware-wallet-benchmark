@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import sys
 import time
@@ -33,7 +34,9 @@ from poc_app import (APP_NAME_TEST, BENCH_NVM, FLAG_TEST_MODE, INS_BENCH, INS_GE
                      SW_EXHAUSTED, SW_NO_KEY, SW_NOT_TEST_MODE, SW_SEQUENCE, SW_STATE, SW_WRONG_LENGTH, SW_WRONG_P1P2)
 from speculos_apdu import ApduError, Speculos  # noqa: E402
 
-VEC = json.loads((ROOT / "vectors/leansphincs-p99r/vectors.json").read_text())
+# POC_VECTORS: another vector file with the same fields (vectors_layout3.json for a layout-3 build).
+VEC = json.loads(pathlib.Path(os.environ.get("POC_VECTORS", ROOT / "vectors/leansphincs-p99r/vectors.json")).read_text())
+HAS_REUSE = any(v["name"] == "s1023_reuse_tagged" for v in VEC["signatures"])  # the searched reuse vectors (layout 2 only)
 KEY = VEC["key"]
 SIGS = {v["name"]: v for v in VEC["signatures"]}
 CUT_AFTER_SLICES = 10
@@ -107,7 +110,8 @@ def strict_apdus(app: PocApp):
              ("KEYGEN status P2 = 1", INS_KEYGEN, 2, 1, b"", SW_WRONG_P1P2), ("KEYGEN P1 = 3", INS_KEYGEN, 3, 0, b"", SW_WRONG_P1P2),
              ("SET_STATE P1 = 1", INS_SET_STATE, 1, 0, b"\x00\x01", SW_WRONG_P1P2), ("SET_STATE 3 bytes", INS_SET_STATE, 0, 0, bytes(3), SW_WRONG_LENGTH),
              ("RESET P2 = 1", INS_RESET, 0, 1, b"RESET", SW_WRONG_P1P2), ("RESET wrong word", INS_RESET, 0, 0, b"XESET", SW_WRONG_LENGTH),
-             ("BENCH permutations with P2 = 1", INS_BENCH, 0, 1, bytes(4), SW_WRONG_P1P2), ("BENCH mode 18", INS_BENCH, 18, 0, bytes(4), SW_WRONG_P1P2),
+             ("BENCH permutations with P2 = 1", INS_BENCH, 0, 1, bytes(4), SW_WRONG_P1P2), ("BENCH mode 21", INS_BENCH, 21, 0, bytes(4), SW_WRONG_P1P2),
+             ("BENCH mode 18 with P2 = 1", INS_BENCH, 18, 1, bytes(4), SW_WRONG_P1P2), ("BENCH mode 19 with P2 = 3", INS_BENCH, 19, 3, bytes(4), SW_WRONG_P1P2),
              ("BENCH mode 6 (no generic path) with P2 = 1", INS_BENCH, 6, 1, bytes(4), SW_WRONG_P1P2),
              ("BENCH mode 9 (no generic path) with P2 = 1", INS_BENCH, 9, 1, bytes(4), SW_WRONG_P1P2),
              ("BENCH F with P2 = 2", INS_BENCH, 1, 2, bytes(4), SW_WRONG_P1P2),
@@ -138,8 +142,8 @@ def phase4(app: PocApp, record: dict):
 def phase1(app: PocApp, record: dict):
     info = app.info()
     print(f"INFO: {info}")
-    check("INFO: version, P99r parameters, test-mode build, layout 2",
-          info["params_hex"] == KEY["enc"][:32] and info["test_mode"] and info["params"]["secret_layout"] == 2)
+    check(f"INFO: version, P99r parameters, test-mode build, layout {KEY['layout']}",
+          info["params_hex"] == KEY["enc"][:32] and info["test_mode"] and info["params"]["secret_layout"] == KEY["layout"])
     app.reset()
     info = app.info()
     check("after RESET: no key", info["key_status"] == 0 and info["state_count"] == 0)
@@ -199,10 +203,11 @@ def phase3(app: PocApp, record: dict):
     run_sign(app, "s1023b", record, preload=1023)
     run_sign(app, "s1022", record, preload=1022)
     # The leaf s1022 signed has a tag: the coin accepts it, the tag matches, the signature is released.
-    run_sign(app, "s1023_reuse_tagged", record)
-    check("s1023_reuse_tagged: a reused leaf, the counter and chain values of s1022 again",
-          SIGS["s1023_reuse_tagged"]["trace"]["reused_leaf"] and app.stats()["reused"] == 1
-          and app.stats()["rank"] == SIGS["s1022"]["trace"]["rank"])
+    if HAS_REUSE:
+        run_sign(app, "s1023_reuse_tagged", record)
+        check("s1023_reuse_tagged: a reused leaf, the counter and chain values of s1022 again",
+              SIGS["s1023_reuse_tagged"]["trace"]["reused_leaf"] and app.stats()["reused"] == 1
+              and app.stats()["rank"] == SIGS["s1022"]["trace"]["rank"])
     run_sign(app, "s1023", record)
     rf = VEC["refusal"]
     before = app.stats()["state_keccak"]
@@ -212,7 +217,8 @@ def phase3(app: PocApp, record: dict):
           and sw_of(lambda: app.apdu(INS_GET_SIG, 0)) == SW_SEQUENCE)
     record["refusal"] = {"state_count": 1024, "status_word": f"{sw:04X}"}
     # A preloaded leaf has no tag: the coin accepts it, it is skipped, the grind moves on.
-    run_sign(app, "s1023_tagless_skip", record, preload=1023)
+    if HAS_REUSE:
+        run_sign(app, "s1023_tagless_skip", record, preload=1023)
     strict_apdus(app)
     # A signature begun and abandoned leaves no signature to read; a new begin starts over.
     v = SIGS["s1023b"]
@@ -220,6 +226,10 @@ def phase3(app: PocApp, record: dict):
     app.apdu(INS_SIGN, 0, 0, bytes.fromhex(v["message"]) + bytes.fromhex(v["test_rnd_seed"]))
     app.apdu(INS_SIGN, 1)
     check("GET_SIG during signing is refused", sw_of(lambda: app.apdu(INS_GET_SIG, 0)) == SW_SEQUENCE)
+    if app.info()["state_count"] != 1023:
+        # The abandoned step already accepted a leaf and wrote the state (a short grind: the
+        # layout-3 key's s1023b takes 1,044 attempts): the preload again, as before that step.
+        app.set_state(1023)
     r = app.sign(bytes.fromhex(v["message"]), bytes.fromhex(v["test_rnd_seed"]), budget=5000)
     check("a signature abandoned after one step, then signed again in steps of 5,000: the vector's bytes",
           r["signature"].hex() == v["signature"], f"{len(r['apdus']) - 1} steps")

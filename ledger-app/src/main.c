@@ -19,11 +19,18 @@
 //   05 GET_SIG     P1 = chunk i -> signature bytes [240 i, 240 i + 240)
 //   06 GET_STATS   -> permutation counters of the last operation (test build only)
 //   07 BENCH       P1 = 0 permutations, 1 F, 2 a chain, 3 H, 4 NVM write (P2 = size), 5 the OS's Keccak-256,
-//                  6 to 17 the permutations and hash paths one by one (bench_fast.c; P2 = 1 the generic path)
+//                  6 to 17 the permutations and hash paths one by one (bench_fast.c; P2 = 1 the generic path);
+//                  test build only: 18 to 20 the secret layouts, 32 the permutation with its state on the
+//                  stack or in a global, 33 a permutation by number (base, second, v3a, v3b), 34 the build's
+//                  switches, 35 a timing probe (bench_perm.c). Every mode is plain computation on the app's data.
 //   08 NOP         (USB round-trip baseline)
 //   09 SET_STATE   test mode: preload the state bitmap with s used leaves
 //   0A RESET       data "RESET": erase the key, the state and the kept table
+//
+// One APDU never works longer than about 45 s: a BENCH count (both builds) and a test build's step
+// budget above the app's cap are refused with B008 before any work (the caps below; SAFETY.md).
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -35,6 +42,7 @@
 #include "glyphs.h"
 
 #include "bench_fast.h"
+#include "bench_perm.h"
 #include "crypto/keccak.h"
 #include "crypto/ls_dev.h"
 #include "crypto/ls_hash.h"
@@ -75,9 +83,52 @@ enum {
 #define SW_NOT_TEST_MODE   0xB006  // not in this build mode: host-chosen seed, randomness, state, budget or
                                    // statistics in a device build; a key from the device's RNG in a test build
 #define SW_LAST_EPOCH      0xB007  // the key is at epoch 2^32 - 1: no rotation
+#define SW_OVER_CAP        0xB008  // a step budget or a BENCH count above this app's cap: refused, nothing done
+
+// BENCH modes of this build: a device-mode build has the reviewed app's modes 0 to 17 only.
+#if LS_TEST_MODE
+#define BENCH_LAST_MODE 20
+#else
+#define BENCH_LAST_MODE 17
+#endif
 
 #define SIG_CHUNK     240
 #define SCRATCH_BYTES 16384
+
+// ---- Caps on what the host may ask of ONE APDU (safety review of 2026-11-11, findings F1 and F2) ----
+// The longest APDU that ever computed on a device took 64 s and was answered (M1, 2026-11-11).
+// What a Nano S+ does with a longer silence is not known, and an app fault or an unexpected reset
+// may wipe the device (SAFETY.md). So no host-chosen number makes one APDU work longer than about
+// 45 s at the device's measured costs, and BENCH 4 cannot wear the flash. Above a cap the APDU is
+// REFUSED with SW_OVER_CAP (B008) before any work; it is not clamped.
+//
+// A step of the test build: at most 250,000 permutations (40.6 s at the 162.5 us of a bare
+// permutation, 43.5 s at the 174 us a permutation of a measured key-generation slice). A step
+// ends before the unit that would pass its budget, and always does one unit (at most a FORS tree,
+// 2,559 permutations): 250,000 is the bound on the work of one step, give or take that unit.
+//
+// A build whose signer runs the v3 permutation (KECCAK_PERM 3 or 4, keccak_v3_thumb2.S; never run
+// on a device) prices every unit that runs the signer's permutation at 3/2 of the second
+// version's measured cost (PERM_COST): the worst model of notes/ledger-poc/keccak-v3.md (every
+// rotated operand one cycle more: 212.6 us a permutation, times 1.10 if the 1.24 KB loop drifts
+// like the 2 KB cache probe: 234 us) is 1.44 times the 162.5 us measured. Its step budget is
+// 166,000 permutations (43.3 s at 3/2 of 174 us).
+#if KECCAK_PERM >= 3
+#define PERM_COST(us)   (((us) * 3u + 1u) / 2u)
+#define STEP_BUDGET_MAX 166000u
+#else
+#define PERM_COST(us)   (us)
+#define STEP_BUDGET_MAX 250000u
+#endif
+// BENCH: count times the measured cost of one unit of the mode (bench_count_max) stays under
+// 45 s, and the count never exceeds 250,000.
+#define BENCH_MAX_US    45000000u
+#define BENCH_MAX_COUNT 250000u
+// BENCH 4 (the only mode that writes flash): at most 64 writes of one page (P2 = 0, 1: 2.5 ms
+// each, 0.16 s) or 8 writes of 16 KB (P2 = 2: 75 ms each, 0.6 s): no page of the scratch area is
+// rewritten more than 64 times by one APDU.
+#define BENCH_MAX_WRITES     64u
+#define BENCH_MAX_WRITES_16K 8u
 
 #define FLAG_TEST_MODE   0x01
 #define FLAG_NEVER_REUSE 0x02
@@ -102,11 +153,37 @@ static ls_dev_t G_dev;
 
 // ---- What the library needs from the platform ----
 
+// Both stay inside the signer's storage whatever the library asks: an offset bug must never become
+// a read or an nvm_write at another flash address (SAFETY.md). A refused read gives zeros, a
+// refused write does nothing; the signer's own checks (state page, tags, re-check, verification
+// before release) then refuse to go on.
+static bool store_range_ok(uint32_t off, uint32_t len) {
+    return off <= LS_STORE_BYTES && len <= LS_STORE_BYTES - off;
+}
+
+// The longest read the library makes is one page (ls_dev.c: every length is a constant, the
+// largest are the checkpoint and state pages). A longer request has no caller: it is refused
+// whatever its offset and NOTHING is written through dst, so that the zero fill of a refused read
+// can never be longer than a page (safety review 2026-11-11, finding F5).
+#define STORE_READ_MAX LS_DEV_PAGE
+LS_STATIC_ASSERT(LS_HDR_BYTES <= STORE_READ_MAX && LS_CKPT_BYTES <= STORE_READ_MAX && LS_STATE_BYTES <= STORE_READ_MAX,
+                 store_read_max_covers_the_library);
+
 void ls_store_read(uint32_t off, uint8_t *dst, uint32_t len) {
+    if (len > STORE_READ_MAX) {
+        return;
+    }
+    if (!store_range_ok(off, len)) {
+        memset(dst, 0, len);  // len <= STORE_READ_MAX
+        return;
+    }
     memcpy(dst, N_store + off, len);
 }
 
 void ls_store_write(uint32_t off, const uint8_t *src, uint32_t len) {
+    if (!store_range_ok(off, len)) {
+        return;
+    }
     nvm_write((void *) (N_store + off), (void *) src, len);  // src == NULL writes zeros
 }
 
@@ -159,19 +236,25 @@ static uint16_t sw_of(int result) {
 
 // The budget of a step. Device build: always the app's own slice, a step takes no data (a
 // host-chosen budget of 1 would show each grind attempt and each leaf's tree work, review R3).
-// Test build: 4 bytes of data may set another budget.
-static bool step_budget(const command_t *cmd, uint32_t *budget) {
+// Test build: 4 bytes of data may set another budget, from 1 to STEP_BUDGET_MAX; a larger one is
+// refused (SW_OVER_CAP), not clamped: one step never computes longer than what ran on a device.
+// Returns SW_OK, or the status word to send (nothing has been done).
+LS_STATIC_ASSERT(LS_DEV_SLICE <= STEP_BUDGET_MAX, the_apps_own_slice_is_under_the_cap);
+static uint16_t step_budget(const command_t *cmd, uint32_t *budget) {
     *budget = LS_DEV_SLICE;
     if (cmd->lc == 0) {
-        return true;
+        return SW_OK;
     }
 #if LS_TEST_MODE
     if (cmd->lc == 4 && read_be32(cmd->data) != 0) {
+        if (read_be32(cmd->data) > STEP_BUDGET_MAX) {
+            return SW_OVER_CAP;
+        }
         *budget = read_be32(cmd->data);
-        return true;
+        return SW_OK;
     }
 #endif
-    return false;
+    return SW_WRONG_LENGTH;
 }
 
 // True if P1 and P2 are as given and there is no data; otherwise the status word is sent.
@@ -265,9 +348,12 @@ static void handle_keygen(const command_t *cmd) {
                 io_send_sw(SW_WRONG_P1P2);
                 return;
             }
-            if (!step_budget(cmd, &budget)) {
-                io_send_sw(SW_WRONG_LENGTH);
-                return;
+            {
+                uint16_t sw = step_budget(cmd, &budget);
+                if (sw != SW_OK) {
+                    io_send_sw(sw);
+                    return;
+                }
             }
             result = ls_dev_keygen_step(&G_dev, budget);
             send_keygen_status(result, g_ls_permutations - before);
@@ -313,8 +399,9 @@ static void handle_sign(const command_t *cmd) {
         }
         result = ls_dev_sign_begin(&G_dev, cmd->data, rnd);
     } else {  // step
-        if (!step_budget(cmd, &budget)) {
-            io_send_sw(SW_WRONG_LENGTH);
+        uint16_t sw = step_budget(cmd, &budget);
+        if (sw != SW_OK) {
+            io_send_sw(sw);
             return;
         }
         result = ls_dev_sign_step(&G_dev, budget);
@@ -377,21 +464,89 @@ static void handle_stats(void) {
 #endif
 }
 
+// The largest count BENCH accepts for a mode (both build modes). Mode 4: writes. Every other
+// mode: BENCH_MAX_US over the cost of one unit, at most BENCH_MAX_COUNT. The unit costs are the
+// device's own figures (results/poc-nanosp.json, Nano S+, 2026-11-11) rounded up, in microseconds;
+// modes 18 to 20 never ran on a device: their permutations at 215 us, the slowest hash measured.
+static uint32_t bench_count_max(uint8_t p1, uint8_t p2) {
+    uint32_t us, n;
+    switch (p1) {
+        case 4:
+            return p2 == 2 ? BENCH_MAX_WRITES_16K : BENCH_MAX_WRITES;
+        case 5:
+            return BENCH_MAX_US / 1210u;  // the OS's Keccak-256 of 64 bytes: 1,208.2 (not this app's permutation)
+        case 6:
+        case 7:
+            us = 163;  // the base's and the second version's permutation by name: 162.5 to 162.8
+            break;
+        case 33:
+            us = 245;  // a permutation by number, v3a and v3b included in every build: 3/2 of 163
+            break;
+        case 35:
+            us = 25;  // one probe pass: 192 register instructions, 3.1 us at one cycle each; 25 allows 8 cycles each
+            break;
+        case 0:
+        case 32:
+            us = PERM_COST(163u);  // one permutation of the signer's: 162.5 to 162.8 (second version)
+            break;
+        case 15:
+        case 16:
+            us = PERM_COST(165u);  // F, H on a prepared state: 164.9
+            break;
+        case 2:
+        case 9:
+            us = PERM_COST(180u);  // a chain step: 163.0, generic 177.6; PRF2 on a prepared state: 179.0
+            break;
+        case 12:
+            us = PERM_COST(535u);  // a 3-step chain: 517.8, generic 532.9
+            break;
+        case 17:
+            us = PERM_COST(495u);  // a 3-step chain on a prepared state: 494.0
+            break;
+        case 19:
+            us = PERM_COST(3071u * 215u);  // a FORS tree: at most 3,071 permutations (layout 1); 0.66 s
+            break;
+        case 20:
+            us = PERM_COST(264u * 215u);  // a WOTS+C key: at most 264 permutations (layout 1); 57 ms
+            break;
+        default:
+            us = PERM_COST(215u);  // one hash (F, H, PRF, Enc, H_msg, an attempt, a trial, PRF8): at most 214.5; 34: no work
+            break;
+    }
+    n = BENCH_MAX_US / us;
+    return n < BENCH_MAX_COUNT ? n : BENCH_MAX_COUNT;
+}
+
 static void handle_bench(const command_t *cmd) {
     static const uint8_t pk_seed[LS_N] = {0};
     const ls_adrs_t      adrs = {LS_ADRS_WOTS_HASH, 1, 2, 0};
     uint8_t              out[32] = {0};
     uint32_t             count;
 
-    // P1 = mode 0 to 17. P2: mode 4 a size class 0..2; modes 1 to 3, 8 and 10 to 14 the path (0 the
-    // build's, 1 the generic one, bench_fast.c); every other mode 0. Checked before any work.
+    // P1 = mode 0 to BENCH_LAST_MODE (and mode 32, below). P2: mode 4 a size class 0..2; modes 19
+    // and 20 the secret layout minus 1 (0..2); modes 1 to 3, 8 and 10 to 14 the path (0 the build's,
+    // 1 the generic one, bench_fast.c); every other mode 0. Then the count against the mode's cap
+    // (bench_count_max). All checked before any work.
     uint8_t p2_max = 0;
-    if (cmd->p1 == 4) {
+    if (cmd->p1 >= BENCH_PERM_FIRST && cmd->p1 <= BENCH_PERM_LAST) {  // modes 32 to 35 of a test build (bench_perm.c)
+        if (cmd->lc != 4) {
+            io_send_sw(SW_WRONG_LENGTH);
+        } else if (!bench_perm(cmd->p1, cmd->p2, 0, out)) {  // count 0: only "does this build have the mode"
+            io_send_sw(SW_WRONG_P1P2);
+        } else if (read_be32(cmd->data) > bench_count_max(cmd->p1, cmd->p2)) {
+            io_send_sw(SW_OVER_CAP);
+        } else {
+            (void) bench_perm(cmd->p1, cmd->p2, read_be32(cmd->data), out);
+            io_send_response_pointer(out, 16, SW_OK);
+        }
+        return;
+    }
+    if (cmd->p1 == 4 || cmd->p1 == 19 || cmd->p1 == 20) {
         p2_max = 2;
     } else if ((cmd->p1 >= 1 && cmd->p1 <= 3) || cmd->p1 == 8 || (cmd->p1 >= 10 && cmd->p1 <= 14)) {
         p2_max = 1;
     }
-    if (cmd->p1 > 17 || cmd->p2 > p2_max) {
+    if (cmd->p1 > BENCH_LAST_MODE || cmd->p2 > p2_max) {
         io_send_sw(SW_WRONG_P1P2);
         return;
     }
@@ -400,7 +555,11 @@ static void handle_bench(const command_t *cmd) {
         return;
     }
     count = read_be32(cmd->data);
-    // Modes 6 to 17, and the generic path (P2 = 1) of modes 1 to 3: bench_fast.c.
+    if (count > bench_count_max(cmd->p1, cmd->p2)) {
+        io_send_sw(SW_OVER_CAP);  // one APDU would compute too long, or write the flash too often
+        return;
+    }
+    // Modes 6 to 20, and the generic path (P2 = 1) of modes 1 to 3: bench_fast.c.
     if (cmd->p1 >= 6 || (cmd->p1 >= 1 && cmd->p1 <= 3 && cmd->p2 != 0)) {
         if (bench_fast(cmd->p1, cmd->p2, count, out)) {
             io_send_response_pointer(out, 16, SW_OK);

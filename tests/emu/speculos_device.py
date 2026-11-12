@@ -97,7 +97,8 @@ def main():
           sw_of(lambda: app.apdu(INS_KEYGEN, 1, 0, (1).to_bytes(4, "big"))) == SW_WRONG_LENGTH)
     check(f"key generation from the device's random seed: {len(log)} APDUs, epoch 0, count 0; the status carries "
           "no permutation count", info["key_status"] == 2 and info["epoch"] == 0 and info["state_count"] == 0
-          and 49 <= len(log) <= 53 and all("perms" not in x for x in log))
+          and abs(len(log) - {2: 51, 3: 47}.get(info["params"]["secret_layout"], 51)) <= 2   # SPEC 4.2, 5.4
+          and all("perms" not in x for x in log))
     msg = ref.keccak256(b"device-mode message")
     check("host-chosen signing randomness is refused (B006), no leaf is used",
           sw_of(lambda: app.apdu(INS_SIGN, 0, 0, msg + bytes(32))) == SW_NOT_TEST_MODE and app.info()["state_count"] == 0)

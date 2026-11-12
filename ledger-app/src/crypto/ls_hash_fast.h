@@ -27,6 +27,7 @@
 
 #include <stdint.h>
 
+#include "keccak.h"  // KECCAK_V3: the layout of ls_th_t
 #include "ls_hash.h"
 
 #ifndef LS_HASH_FAST
@@ -46,6 +47,10 @@ void ls_val_to_bytes(uint8_t out[LS_N], const ls_val_t *v);
 typedef struct {
     uint32_t s[50];
     uint32_t type, key_pair, word2;  // the address words the state holds now
+#if KECCAK_V3
+    uint32_t u2;  // word2 as lane 5 holds it (keccak_unzip32 of its big-endian bytes): lane 5 is
+                  // rewritten as two whole state words, never merged into the rotated ones
+#endif
 } ls_th_t;
 
 void ls_th_init(ls_th_t *t, const uint8_t pk_seed[LS_N]);
@@ -60,8 +65,9 @@ uint32_t ls_th_chain(ls_val_t *value, ls_th_t *t, const ls_adrs_t *adrs, uint32_
 // The state holds the last input (a FORS secret, a chain value): wipe it after secret work.
 void ls_th_wipe(ls_th_t *t);
 
-// PRF and PRF2 (SPEC 2.2): Keccak-256(PK.seed | ADRS | SK.seed), the first out_len bytes
-// (16: ls_prf; 32: the device's two secrets per call).
+// PRF, PRF2 and PRF8 (SPEC 2.2): the sponge output of PK.seed | ADRS | SK.seed, the first out_len
+// bytes (16: ls_prf; 32: Keccak-256, two secrets per call; 128: eight secrets per call; at most
+// 136, one output block).
 typedef ls_th_t ls_prf_t;
 
 void ls_prf_init(ls_prf_t *p, const uint8_t pk_seed[LS_N], const uint8_t sk_seed[LS_SEED_BYTES]);
@@ -69,6 +75,19 @@ void ls_prf_out(uint8_t *out, uint32_t out_len, ls_prf_t *p, const ls_adrs_t *ad
 void ls_prf_wipe(ls_prf_t *p);
 // The same output as values: n_vals = 1 (the first 16 bytes) or 2 (PRF2's two secrets).
 void ls_prf_vals(ls_val_t *out, uint32_t n_vals, ls_prf_t *p, const ls_adrs_t *adrs);
+// The whole output state into a state the CALLER owns and wipes (LS_PRF_STATE_WORDS words: it
+// determines SK.seed). The sponge's output block is its first 136 bytes; value i (i = 0..7) of
+// PRF8 (SPEC 2.2, layout 3) is words 4 i .. 4 i + 3, value 0 is PRF's, values 0 and 1 are PRF2's.
+// No copy of the output and no wipe of a scratch state per call: only the permutation's dead
+// frame is cleared before returning.
+#define LS_PRF_STATE_WORDS 51u  // 50, rounded up to keccak_wipe's multiple of 3
+void ls_prf_squeeze(uint32_t st[LS_PRF_STATE_WORDS], ls_prf_t *p, const ls_adrs_t *adrs);
+static inline void ls_prf_squeezed(ls_val_t *out, const uint32_t *st, uint32_t i) {
+    out->w[0] = st[4 * i];
+    out->w[1] = st[4 * i + 1];
+    out->w[2] = st[4 * i + 2];
+    out->w[3] = st[4 * i + 3];
+}
 
 // T_l over values (ls_th_begin, ls_keccak_update per value, ls_th_end): the values are XORed
 // into the sponge state as lanes, with no byte buffer. A value is two lanes; the prefix is six.

@@ -161,6 +161,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cli", required=True)
     ap.add_argument("--variant", default="main", choices=["main", "san", "layout1", "never_reuse", "notest", "thumb2"])
+    ap.add_argument("--full", action="store_true", help="the main variant's full set of cuts and slice checks")
     ap.add_argument("--run", default="")
     ap.add_argument("--vectors", default=str(ROOT / "vectors/leansphincs-p99r/vectors.json"))
     args = ap.parse_args()
@@ -170,7 +171,7 @@ def main():
     sigs = {v["name"]: v for v in vec["signatures"]}
     seed = key["seed"]
     KEYGEN = f"keygen {seed} 0 11600"
-    full = args.variant == "main"
+    full = args.variant == "main" or args.full
 
     if args.variant == "layout1":
         k1, s1 = vec["layout_one_prf"]["key"], vec["layout_one_prf"]["signature"]
@@ -245,7 +246,7 @@ def main():
     print(f"      storage writes of one key generation: {plain_writes} calls, {plain_pages} page writes")
     if full:
         import leansphincs_ref as ref
-        _, _, want_slices = ref_slices(ref, bytes.fromhex(seed), 0, 2)
+        _, _, want_slices = ref_slices(ref, bytes.fromhex(seed), 0, key["layout"])
         check("key generation: every slice's permutation count = the reference's",
               slices == want_slices, f"{len(want_slices)} slices")
 
@@ -253,6 +254,10 @@ def main():
     # leaf it signed (tag matches: released), then the same reuse under each fault (refused).
     order = ["s0", "s1", "s2", "s512", "s1023b", "s1022", "s1023_reuse_tagged", "FAULTS", "s1023"]
     refused = {v["name"]: v for v in vec["refused"]}
+    # A vector file without the searched reuse vectors (vectors_layout3.json): the planned ones only.
+    has_reuse = "s1023_reuse_tagged" in sigs
+    if not has_reuse:
+        order = [n for n in order if n not in ("s1023_reuse_tagged", "FAULTS")]
     fault_cmd = {"s1023_reuse_fors_fault": "fault fors", "s1023_reuse_skip_counter": "fault skip"}
     cmds, plan, prev, i_faults = [KEYGEN], [], None, {}
     for n in order:
@@ -273,9 +278,10 @@ def main():
     rf = vec["refusal"]
     i_ref = len(cmds)
     cmds += [f"sign {rf['message']} {rf['test_rnd_seed']} 11600", "info"]
-    v = sigs["s1023_tagless_skip"]
     i_reuse = len(cmds)
-    cmds += ["preload 1023", "info", f"sign {v['message']} {v['test_rnd_seed']} 11600", "info"]
+    if has_reuse:
+        v = sigs["s1023_tagless_skip"]
+        cmds += ["preload 1023", "info", f"sign {v['message']} {v['test_rnd_seed']} 11600", "info"]
     r = cli.script(cmds)
     apdus = {}
     for n, i_info, i_sign in plan:
@@ -290,8 +296,9 @@ def main():
               tags_of(after) == v["tags_after"] and after["state_page"] == v["state_page_after"]
               and kv(r[i_sign]["sign"])["writes"] == want_writes and info(after)["state_ok"] == 1)
         apdus[n] = kv(r[i_sign]["sign"])["steps"]
-    v = sigs["s1023_reuse_tagged"]
-    check("s1023_reuse_tagged: the coin accepts the leaf s1022 signed, the tag matches, released; same counter and "
+    v = sigs.get("s1023_reuse_tagged")
+    if has_reuse:
+      check("s1023_reuse_tagged: the coin accepts the leaf s1022 signed, the tag matches, released; same counter and "
           "chain values as s1022",
           v["trace"]["reused_leaf"] and v["trace"]["rank"] == sigs["s1022"]["trace"]["rank"]
           and r[[p for p in plan if p[0] == "s1023_reuse_tagged"][0][2]]["sig"][2 * 3008:2 * 4036]
@@ -309,13 +316,14 @@ def main():
     check("refusal at 1,024: result EXHAUSTED, no permutation, no signature, state unchanged",
           res["result"] == R_EXHAUSTED and r[i_ref]["perms_total"] == "0" and r[i_ref]["signature_available"] == "0"
           and r[i_ref]["state"] == rf["state"] == rf["state_after"] and info(r[i_ref + 1])["count"] == 1024)
-    v = sigs["s1023_tagless_skip"]
-    check("s1023_tagless_skip: state before = the vector's, no tag stored (a preload writes none)",
-          r[i_reuse + 1]["state"] == v["state_before"] and tags_of(r[i_reuse + 1]) == {})
-    check_sign("s1023_tagless_skip (the coin accepts a used leaf WITHOUT a tag: skipped, the grind moves on)",
-               r[i_reuse + 2], v)
-    check("s1023_tagless_skip: one tagless skip, a fresh leaf signed, its tag stored",
-          kv(r[i_reuse + 2]["stats"])["tagless_skips"] == 1 and tags_of(r[i_reuse + 3]) == v["tags_after"])
+    if has_reuse:
+        v = sigs["s1023_tagless_skip"]
+        check("s1023_tagless_skip: state before = the vector's, no tag stored (a preload writes none)",
+              r[i_reuse + 1]["state"] == v["state_before"] and tags_of(r[i_reuse + 1]) == {})
+        check_sign("s1023_tagless_skip (the coin accepts a used leaf WITHOUT a tag: skipped, the grind moves on)",
+                   r[i_reuse + 2], v)
+        check("s1023_tagless_skip: one tagless skip, a fresh leaf signed, its tag stored",
+              kv(r[i_reuse + 2]["stats"])["tagless_skips"] == 1 and tags_of(r[i_reuse + 3]) == v["tags_after"])
     print(f"      steps of 11,600 per signature: {apdus}")
 
     # 3. A signature cut into other slices gives the same bytes and counts.
@@ -431,9 +439,9 @@ def main():
         if off is None:
             lvl = 12 if "12" in name else 20
             base = OFF_LEVELS + 16 * ((1 << 13) - (1 << (25 - lvl)))
-            r = cli.script([f"keygen_stop {seed} 0 11600 46", "nonzero %d %d" % (base, 16 << (24 - lvl))])
+            r = cli.script([f"keygen_stop {seed} 0 11600 {key['keygen_slices_at_11600']}", "nonzero %d %d" % (base, 16 << (24 - lvl))])
             off = int(r[1]["nonzero"])
-        r = cli.script([f"keygen_stop {seed} 0 11600 46", f"xor {off} 0x08", "resume 11600",
+        r = cli.script([f"keygen_stop {seed} 0 11600 {key['keygen_slices_at_11600']}", f"xor {off} 0x08", "resume 11600",
                         f"sign {v0['message']} {v0['test_rnd_seed']} 11600", KEYGEN])
         check(f"key generation with {name} damaged in flash after the tree was written: the re-check refuses the key "
               "(FAULT, no key, no public key); a new key generation is the vector's",
@@ -472,7 +480,7 @@ def main():
 
     # A torn checkpoint write is not taken for a checkpoint: no key, the host starts again.
     r = cli.script([f"keygen_stop {seed} 0 11600 7", "init", "xor 600 0x04", "init", KEYGEN])
-    r2 = cli.script([f"keygen_stop {seed} 0 11600 48", "init", "resume 11600", "hashes"])
+    r2 = cli.script([f"keygen_stop {seed} 0 11600 {key['keygen_slices_at_11600'] + 2}", "init", "resume 11600", "hashes"])
     check("key generation stopped inside the re-check: a restart begins the re-check again and ends with the vector's key",
           info(r2[1])["key_status"] == 1 and kv(r2[0]["keygen_stop"])["next"] == 2048
           and kv(r2[2]["resume"])["result"] == R_OK and r2[2]["pk"] == key["public_key"]
@@ -481,6 +489,52 @@ def main():
           info(r[1])["key_status"] == 1 and info(r[1])["op"] == 1 and info(r[3])["key_status"] == 0
           and r[4]["pk"] == key["public_key"])
 
+    # 6h. A damaged kept table must not overrun the walk's stack (safety review 2026-11-11, finding F4).
+    # The reviewer's shape: N entries next to the signing leaf's rank all hold the leaf's sibling
+    # index (the table stays sorted). path_node(0, sibling) then pushes N - 1 entries on its 12-entry
+    # local stack: before the capacity check, N = 14 read through a corrupted pointer, 40 returned to a
+    # garbage address and 200 stored past the end of the RAM on the test ELF. Now the walk stops, the
+    # signer answers FAULT and releases nothing. Under the sanitizer variant an overrun aborts the
+    # process, which fails the script.
+    OFF_KEPT = 1536
+    v = sigs["s0"]
+    SIGN0 = f"sign {v['message']} {v['test_rnd_seed']} 11600"
+    r = cli.script([KEYGEN, SIGN0])
+    st0 = kv(r[1]["stats"])
+    leaf, rank, sig0 = st0["idx"], st0["rank"], r[1]["sig"]
+    sib = leaf ^ 1
+    shapes = (8, 12, 13, 14, 40, 200)
+    cmds, at = [KEYGEN, "save"], {}
+    for n_eq in shapes:
+        lo = rank + 1 if sib > leaf else rank - n_eq
+        assert 0 <= lo and lo + n_eq <= 2048, (rank, n_eq)
+        cmds += ["restore", "init"]
+        for e in range(lo, lo + n_eq):
+            cmds += [f"set {OFF_KEPT + 3 * e + k} 1 {(sib >> (16 - 8 * k)) & 255}" for k in range(3)]
+        at[n_eq] = len(cmds)
+        cmds += [SIGN0, "info"]
+    i_clean = len(cmds) + 2
+    cmds += ["restore", "init", SIGN0]
+    r = cli.script(cmds)
+    for n_eq in shapes:
+        rr = r[at[n_eq]]
+        res = kv(rr["sign"])
+        check(f"kept table with {n_eq} equal entries next to the signing leaf (rank {rank}): FAULT, nothing released, "
+              f"no access outside the walk's stack ({'the stack check stops the walk' if n_eq >= 14 else 'fits the 12 entries: refused by the fault checks'})",
+              res["result"] == R_FAULT and rr["signature_available"] == "0" and "sig" not in rr
+              and info(r[at[n_eq] + 1])["op"] == 0, f"result {res['result']}")
+    check("after the six damaged tables: the intact table signs the same message to the same bytes",
+          kv(r[i_clean]["sign"])["result"] == R_OK and r[i_clean]["sig"] == sig0 == v["signature"])
+    # The same check on key generation's 24-entry stack: 40 equal entries ahead of the walk.
+    first = 300
+    cmds2 = [f"keygen_stop {seed} 0 11600 2"]
+    for e in range(first, first + 40):
+        cmds2 += [f"set {OFF_KEPT + 3 * e + k} 1 {(0x123456 >> (16 - 8 * k)) & 255}" for k in range(3)]
+    r = cli.script(cmds2 + ["resume 11600", "init"])
+    check("key generation over a kept table with 40 equal entries: FAULT when the 24-entry stack is full, no key, "
+          "and none after a restart",
+          kv(r[-2]["resume"])["result"] == R_FAULT and info(r[-2])["key_status"] == 0 and info(r[-2])["op"] == 0
+          and info(r[-1])["key_status"] == 0, f"result {kv(r[-2]['resume'])['result']}")
     if full:
         # 7. Platform randomness instead of the test DRBG.
         r = cli.script([KEYGEN, f"sign {v0['message']} - 11600", f"sign {v0['message']} - 11600"])
@@ -489,7 +543,7 @@ def main():
               and "test_rng" not in perms_of(r[1]))
         # 8. Rotation: the same seed at epoch 1, generated over the old key's storage.
         import leansphincs_ref as ref
-        k1, _ = ref.make_key(bytes.fromhex(seed), 1)
+        k1, _ = ref.make_key(bytes.fromhex(seed), 1, key["layout"])
         r = cli.script([KEYGEN, f"sign {v0['message']} {v0['test_rnd_seed']} 11600", f"keygen {seed} 1 11600", "hashes",
                         "info"])
         check("epoch 1 over the old key's storage: public key and cache = the reference's, state and tags cleared",

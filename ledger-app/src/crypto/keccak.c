@@ -27,7 +27,50 @@ void keccakf1600_v2_from_asm(uint32_t dst[50], const uint32_t *rc, const uint32_
 void keccak_wipe_asm(uint32_t *p, uint32_t words);
 void keccak_stack_wipe_asm(uint32_t words);
 
-#if KECCAK_PERM == 2
+// keccak_v3_thumb2.S (scripts/gen_keccak_v3.py): the rho rotations folded into operands; the
+// state of `from` is in the v3 representation (keccak.h), `enc` / `dec` convert a whole state,
+// keccakf1600_v3X_asm permutes a plain interleaved state in place (enc, from, dec).
+#define KECCAK_V3_DECL(X)                                                                                      \
+    void keccakf1600_v3##X##_from_asm(uint32_t dst[50], const uint32_t *rc, const uint32_t src[50]);          \
+    void keccak_v3##X##_enc_asm(uint32_t dst[50], const uint32_t src[50]);                                    \
+    void keccak_v3##X##_dec_asm(uint32_t dst[50], const uint32_t src[50]);                                    \
+    void keccakf1600_v3##X##_asm(uint32_t s[50], const uint32_t *rc);                                         \
+    void keccak256_oneblock16_v3##X##_asm(uint32_t out[4], const uint32_t block[16], uint32_t len,            \
+                                          const uint32_t *rc);                                                \
+    void keccak256_chain16_v3##X##_asm(uint32_t val[4], const uint32_t head[8], uint32_t p, uint32_t steps,   \
+                                       const uint32_t *rc);
+KECCAK_V3_DECL(a)
+KECCAK_V3_DECL(b)
+
+#if KECCAK_PERM == 3
+#define V3(name) name##_v3a_asm
+#define V3K(name) keccak_v3a_##name##_asm
+#elif KECCAK_PERM == 4
+#define V3(name) name##_v3b_asm
+#define V3K(name) keccak_v3b_##name##_asm
+#endif
+
+#if KECCAK_PERM >= 3
+void keccak_permute(uint32_t s[50]) {
+    V3(keccakf1600)(s, g_rc);
+}
+
+void keccak_permute_from(uint32_t out[50], const uint32_t in[50]) {
+#if KECCAK_PERM == 3
+    keccakf1600_v3a_from_asm(out, g_rc, in);
+#else
+    keccakf1600_v3b_from_asm(out, g_rc, in);
+#endif
+}
+
+void keccak_state_encode(uint32_t s[50]) {
+    V3K(enc)(s, s);
+}
+
+void keccak_state_decode(uint32_t s[50]) {
+    V3K(dec)(s, s);
+}
+#elif KECCAK_PERM == 2
 void keccak_permute(uint32_t s[50]) {
     keccakf1600_v2_asm(s, g_rc);
 }
@@ -58,18 +101,64 @@ void keccak_permute_variant(uint32_t s[50], uint32_t variant) {
     }
 }
 
-void keccak_wipe(uint32_t *p, uint32_t words) {
-    keccak_wipe_asm(p, words);
+// Benchmarks of a TEST build only (bench_perm.c; nothing else calls these two, so a device-mode
+// build links neither them nor the variant it does not use): one loop per variant, a direct
+// call each, the state onto itself in the variant's own representation.
+void keccak_bench_permute(uint32_t s[50], uint32_t variant, uint32_t count) {
+    uint32_t i;
+    switch (variant) {
+        case 1:
+            for (i = 0; i < count; i++) {
+                keccakf1600_asm(s, g_rc);
+            }
+            break;
+        case 2:
+            for (i = 0; i < count; i++) {
+                keccakf1600_v2_from_asm(s, g_rc, s);
+            }
+            break;
+        case 3:
+            for (i = 0; i < count; i++) {
+                keccakf1600_v3a_from_asm(s, g_rc, s);
+            }
+            break;
+        case 4:
+            for (i = 0; i < count; i++) {
+                keccakf1600_v3b_from_asm(s, g_rc, s);
+            }
+            break;
+        default:
+            break;
+    }
 }
 
-// The permutation's frame is 288 bytes (36 of saved registers, 252 of its own), a wrapper's at
-// most 16 more: 96 words below the caller's stack pointer cover them.
+void keccak_bench_decode(uint32_t s[50], uint32_t variant) {
+    if (variant == 3) {
+        keccak_v3a_dec_asm(s, s);
+    } else if (variant == 4) {
+        keccak_v3b_dec_asm(s, s);
+    }
+}
+
+void keccak_wipe_words(uint32_t *p, uint32_t words) {
+    keccak_wipe_asm(p, words);  // words: checked at every call site (keccak.h)
+}
+
+// The permutation's frame is 288 bytes (36 of saved registers, 252 of its own; the v3 variants
+// have the same frame), a wrapper's at most 16 more: 96 words below the caller's stack pointer
+// cover them.
+#define STACK_WIPE_WORDS 96
+typedef char keccak_stack_wipe_words_ok[KECCAK_WIPE_WORDS_OK(STACK_WIPE_WORDS) ? 1 : -1];  // a non-zero multiple of 3
 void keccak_stack_wipe(void) {
-    keccak_stack_wipe_asm(96);
+    keccak_stack_wipe_asm(STACK_WIPE_WORDS);
 }
 
 void keccak256_oneblock16(uint32_t out[4], const uint32_t block[16], uint32_t len) {
+#if KECCAK_PERM >= 3
+    V3(keccak256_oneblock16)(out, block, len, g_rc);
+#else
     keccak256_oneblock16_asm(out, block, len, g_rc);
+#endif
 }
 
 // Even bits of x to the low half, odd bits to the high half (and back).
@@ -124,7 +213,22 @@ void keccak256_chain16(uint32_t v[4], const uint32_t block[16], uint32_t p, uint
     keccak_absorb(head, block, 8);
     head[0] = unzip(block[0]);
     keccak_absorb(val, v, 4);
+#if KECCAK_PERM >= 3
+    // The assembly builds the state in the v3 representation: lanes 1-3 (state words 2..7) and
+    // the value (words 8..11) are rotated here, once; lane 0 is built per step from head[0].
+    for (uint32_t i = 2; i < 8; i++) {
+        head[i] = keccak_ror32(head[i], KECCAK_ROT(i));
+    }
+    for (uint32_t i = 0; i < 4; i++) {
+        val[i] = keccak_ror32(val[i], KECCAK_ROT(8 + i));
+    }
+    V3(keccak256_chain16)(val, head, p, steps, g_rc);
+    for (uint32_t i = 0; i < 4; i++) {
+        val[i] = keccak_ror32(val[i], 32u - KECCAK_ROT(8 + i));
+    }
+#else
     keccak256_chain16_asm(val, head, p, steps, g_rc);
+#endif
     keccak_squeeze(v, val, 4);
 }
 
@@ -191,7 +295,19 @@ void keccak_permute_variant(uint32_t s[50], uint32_t variant) {
     keccak_permute(s);
 }
 
-void keccak_wipe(uint32_t *p, uint32_t words) {
+void keccak_bench_permute(uint32_t s[50], uint32_t variant, uint32_t count) {
+    (void) variant;
+    for (uint32_t i = 0; i < count; i++) {
+        keccak_permute(s);
+    }
+}
+
+void keccak_bench_decode(uint32_t s[50], uint32_t variant) {
+    (void) s;
+    (void) variant;
+}
+
+void keccak_wipe_words(uint32_t *p, uint32_t words) {
     volatile uint32_t *v = p;
     while (words-- > 0) {
         *v++ = 0;

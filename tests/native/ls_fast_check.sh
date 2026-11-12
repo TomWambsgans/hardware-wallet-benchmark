@@ -8,8 +8,9 @@
 #   LS_THUMB2=0 ...                          # native only
 #
 # ls_hash.c is in each binary twice: as it is, and as ls_hash_generic.c (LS_HASH_FAST = 0 under
-# the names ls_generic_*). The Thumb-2 build is run for both permutations
-# (-DKECCAK_PERM=2, the default, and -DKECCAK_PERM=1, the base's).
+# the names ls_generic_*). The Thumb-2 build is run for all four permutations
+# (-DKECCAK_PERM=2, the default; 1, the base's; 3 and 4, v3a and v3b of keccak_v3_thumb2.S, whose
+# input and output states are in the v3 representation).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SRC=$ROOT/ledger-app/src/crypto
@@ -44,13 +45,13 @@ if [ "${LS_THUMB2:-1}" = 1 ]; then
         cat > "$OUT/fast/build.sh" <<SH
 set -e
 S=/app/ledger-app/src/crypto; T=/app/tests/native
-for perm in 2 1; do
+for perm in 2 1 3 4; do
     F="-mcpu=cortex-m33 -mthumb -std=gnu99 -O2 -w --specs=rdimon.specs -DKECCAK_PERM=\$perm -I \$S -I \$T"
-    arm-none-eabi-gcc \$F \$T/ls_fast_diff.c \$S/keccak.c \$S/keccak_thumb2.S \$S/keccak_v2_thumb2.S \$S/ls_hash.c \$S/ls_hash_fast.c \$S/ls_hash_generic.c \$S/ls_wots.c -o /work/ls_fast_diff.perm\$perm.elf
+    arm-none-eabi-gcc \$F \$T/ls_fast_diff.c \$S/keccak.c \$S/keccak_thumb2.S \$S/keccak_v2_thumb2.S \$S/keccak_v3_thumb2.S \$S/ls_hash.c \$S/ls_hash_fast.c \$S/ls_hash_generic.c \$S/ls_wots.c -o /work/ls_fast_diff.perm\$perm.elf
 done
 SH
         "$ROOT/scripts/in-rootfs.sh" "$BUILDER" -b "$ROOT:/app" -b "$OUT/fast:/work" -- sh /work/build.sh
-        for perm in 2 1; do
+        for perm in 2 1 3 4; do
             echo "== Thumb-2 under qemu-arm, permutation $perm (KECCAK_PERM=$perm)"
             (cd "$OUT/fast" && "$QEMU" -cpu cortex-m33 ./ls_fast_diff.perm$perm.elf "${LS_FAST_EMU_CASES:-10000}")
         done

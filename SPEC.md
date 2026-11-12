@@ -4,7 +4,9 @@ Status: specification of the proof-of-concept signer, 2026-11-11, revised the sa
 reviews (`notes/ledger-poc/review-crypto.md`, `review-test.md`; what changed and why:
 `notes/ledger-poc/fixes.md`): the leaf tag (4.6), the state page format (4.1), the key-generation
 re-check (4.2), the device-mode restrictions (4.7), the corrected table of 2.8. The verifier-visible
-format and the key derivation are unchanged. Reference implementation:
+format and the key derivation are unchanged. **Added the same day, after the first device
+measurements (`notes/ledger-poc/keccak-opt2.md`): secret layout 3** (eight secrets per PRF call,
+sections 2.1, 2.2, 3.4, 5.4, 6.2); layouts 1 and 2 and their vectors are unchanged. Reference implementation:
 `host/leansphincs_ref.py` (Python, pycryptodome). Known-answer vectors: `vectors/leansphincs-p99r/`.
 Every vector signature verifies under leanVM's Rust verifier at the P99r shape and under the
 single-layer EVM verifier (section 8). Nothing here has run on a device: every time in seconds is
@@ -66,7 +68,7 @@ Integers are big-endian unless stated. `BE32(x)` = 4 bytes big-endian.
 | 24..28 | word 2: chain index or tree height | |
 | 28..32 | word 3: hash address or tree index | |
 
-So for P99r bytes 0..16 of every address are zero. Types (`hash.rs:19-28`; 9..11 are this
+So for P99r bytes 0..16 of every address are zero. Types (`hash.rs:19-28`; 9..13 are this
 profile's, signer-only, never seen by a verifier):
 
 | type | name | word 1 | word 2 | word 3 | used by |
@@ -83,6 +85,8 @@ profile's, signer-only, never seen by a verifier):
 | 9 | KEPT_SET | 0 | 0 | block counter q | kept-set derivation (signer) |
 | 10 | WOTS_PRF2 | idx | pair j (0..31) | 0 | secrets 2j, 2j+1, layout 2 |
 | 11 | FORS_PRF2 | idx | 0 | `(c << 9) + p` (p = 0..511) | secrets 2p, 2p+1 of tree c, layout 2 |
+| 12 | WOTS_PRF8 | idx | group g (0..7) | 0 | secrets 8g .. 8g+7, layout 3 |
+| 13 | FORS_PRF8 | idx | 0 | `(c << 7) + g` (g = 0..127) | secrets 8g .. 8g+7 of tree c, layout 3 |
 
 Every 32-bit word is big-endian. Unit vector (in `vectors.json`, `units`): FORS_TREE, idx = 5,
 c = 3, z = 2, j = 7 is `00…00 00000003 00000005 00000002 00000307`.
@@ -98,6 +102,7 @@ c = 3, z = 2, j = 7 is `00…00 00000003 00000005 00000002 00000307`.
 | Enc | PK.seed ‖ ADRS(WOTS_ENC) ‖ M(16) ‖ BE32(c) | 68 | 1 | Trunc16 | `wots.rs:69-80` |
 | PRF | PK.seed ‖ ADRS ‖ SK.seed(32) | 80 | 1 | Trunc16 | `hash.rs:97-100` |
 | PRF2 (profile) | PK.seed ‖ ADRS ‖ SK.seed(32) | 80 | 1 | all 32 bytes | section 3.4 |
+| PRF8 (profile, layout 3) | PK.seed ‖ ADRS ‖ SK.seed(32) | 80 | 1 | the first 128 bytes of the sponge's output block (below) | section 3.4 |
 | PRF_msg | SK.prf(32) ‖ opt_rand(16) ‖ 0x00 ‖ 0x0B ‖ "leanSPHINCS"(11) ‖ M(32) | 93 | 1 | Trunc16 | `hash.rs:104-127` |
 | H_msg | R(16) ‖ PK.seed ‖ PK.root(16) ‖ M(32) ‖ BE32(0) | 84 | 1 | all 32 bytes, of which 25 used | `hash.rs:129-142` |
 | seed' (profile) | "leanSPHINCS-ledger-v1"(21) ‖ enc(20) ‖ seed(32) | 73 | 1 | 32 bytes | section 3.1 |
@@ -110,6 +115,17 @@ M is the 32-byte message (a message hash, `mod.rs:49`). `H_msg` takes it unframe
 as pure SLH-DSA does, `M' = 0x00 ‖ len(ctx) ‖ ctx ‖ M` with ctx = "leanSPHINCS" (`hash.rs:104-118`).
 In C, every call of the table except T_k and T_v fits one Keccak block, so a fixed 136-byte buffer
 and one permutation per call suffice.
+
+**PRF8, exactly.** Keccak-256 is the sponge Keccak[c = 512] (rate r = 136 bytes, Keccak's original
+padding: the byte 0x01 after the input, 0x80 in the last byte of the block) with the first 32 bytes
+of its first output block as the digest. PRF8 is the same sponge on the same 80-byte input with the
+first **128** bytes of that output block as its output: pad the input to one 136-byte block, XOR it
+into the zero state, apply Keccak-f[1600] once, read state bytes 0..127 (lanes 0..15, little-endian).
+No second permutation: 128 ≤ r, so this is one squeeze. The first 32 bytes of PRF8(x) equal
+Keccak-256(x); the last 8 bytes of the rate (state bytes 128..135) and the 64 bytes of the capacity
+are never output. In Python: `keccak_squeeze(x, 128)` of the reference (checked against a
+pure-Python Keccak-f; with pycryptodome it is SHAKE256's sponge with the padding byte 0x01 in place
+of 0x1F). Unit vectors: `vectors_layout3.json`, `units.prf8_*` and `units.keccak_squeeze128_empty`.
 
 ### 2.3 The digest split (`scheme.rs:225-232`)
 
@@ -198,7 +214,7 @@ the firmware's choice, see 9). `epoch` is a u32, starting at 0.
 
 ```
 enc  = 01 00 10 18 01 11 0a 40 02 || BE16(127) || 19 01 0b 01 || layout || BE32(epoch)       (20 bytes)
-       |  |  n  h  d  k  a  v  wb    T             m  dl b  kl   1 or 2
+       |  |  n  h  d  k  a  v  wb    T             m  dl b  kl   1, 2 or 3 (section 3.4)
        |  FTS kind 0 = plain FORS
        profile layout version 1
 seed' = Keccak256("leanSPHINCS-ledger-v1" || enc || seed)                                     (32 bytes)
@@ -209,15 +225,18 @@ SK.prf  =         Keccak256("leanSPHINCS" || seed' || 01)                       
 
 Fields of enc: profile version (1), FTS kind (0 = FORS), n (16), h (24), d (1), k (17), a (10), v (64),
 digit bits (2), T (BE16 127), digest bytes (25), digest layout (1 = leanVM's `H_msg`, md ‖ leaf),
-b (11), kept-set layout (1 = section 3.2), secret layout (1 or 2, section 3.4), epoch (BE32). It
+b (11), kept-set layout (1 = section 3.2), secret layout (1, 2 or 3, section 3.4), epoch (BE32). It
 covers every key-shaping parameter as `REPORT.md` 4.2 item 2 requires. The three lines after seed'
 are leanVM's `expand_key` (`hash.rs:155-170`) applied to seed': with secret layout 1 and the kept set
 forced to the first 2^11 leaves, this signer is leanVM's own signer byte for byte (checked, 8.3).
-Vector key: seed `S[i] = 37 i + 11 mod 256`, epoch 0, layout 2: enc = `0100101801110a4002007f19010b010200000000`.
+Vector key: seed `S[i] = 37 i + 11 mod 256`, epoch 0, layout 2: enc = `0100101801110a4002007f19010b010200000000`
+(layout 3: `...010300000000`, public key `935ddde7f3c6f1c7e7271eb167aae654b6fa7c58a1ad7b7a78df48314c19b8d4`).
 
 What enc does not list is covered by its first byte, the profile version: the hash (Keccak-256 with
 the 0x01 padding), the 4-byte width of the WOTS+C counter, the input layout of Enc, the signer-only
-address types 8 to 11 and the leaf-tag input. **Any change to one of these must take a new profile
+address types 8 to 13 and the leaf-tag input. (Layout 3 did not need a new profile version: it adds
+address types and a secret-layout value that no existing key uses, and changes nothing a layout-1
+or layout-2 key computes.) **Any change to one of these must take a new profile
 version**, hence a new seed' and unrelated keys. The counter width matters for the one-time keys: two
 builds that differed only in it would sign two codewords with one key.
 
@@ -272,15 +291,24 @@ verifier hash uses (8), so they are domain-separated from every real hash (same 
 different type word). This is leanVM's `pruned_sibling` (`scheme.rs:303-310`) with the node index
 j in word 3 instead of the constant 1; for K = {0..2,047} the two coincide (checked, 8.3).
 
-### 3.4 Secret derivation: two layouts
+### 3.4 Secret derivation: three layouts
 
 - **Layout 1 (one PRF per secret; leanVM's):** `sk_i = PRF(ADRS(WOTS_PRF, idx, i))` (`wots.rs:48-51`);
   `sk_{c,s} = PRF(ADRS(FORS_PRF, idx, 0, (c << 10) + s))` (`fors.rs:41-45`).
 - **Layout 2 (two secrets per PRF call; the default):** `o = PRF2(ADRS(WOTS_PRF2, idx, j))`,
   `sk_{2j} = o[0..16]`, `sk_{2j+1} = o[16..32]` for j = 0..31; `o = PRF2(ADRS(FORS_PRF2, idx, 0, (c << 9) + p))`,
   `sk_{c,2p} = o[0..16]`, `sk_{c,2p+1} = o[16..32]` for p = 0..511.
+- **Layout 3 (eight secrets per PRF call; added after the device measurements):**
+  `o = PRF8(ADRS(WOTS_PRF8, idx, g))`, `sk_{8g+i} = o[16i .. 16i+16]` for g = 0..7, i = 0..7;
+  `o = PRF8(ADRS(FORS_PRF8, idx, 0, (c << 7) + g))`, `sk_{c,8g+i} = o[16i .. 16i+16]` for g = 0..127,
+  i = 0..7. Its enc byte is 3 (3.1), so a layout-3 key shares nothing with a layout-1 or layout-2 key
+  of the same seed: another seed', kept set, PK.seed and public key. Against layout 2 it saves
+  17 × 384 + 24 = **6,552 permutations per signature** and 2,048 × 24 = **49,152 per key generation**
+  (section 5.4). Security: below.
 
-**Default: layout 2.** It saves 17 × 512 + 32 = 8,736 permutations per signature (1.5 s modelled)
+**Default: layout 2** (the build default and the main vectors; layout 3 is built beside it and is the
+one proposed for the device once its measurements confirm section 5.4, see
+`notes/ledger-poc/keccak-opt2.md`). It saves 17 × 512 + 32 = 8,736 permutations per signature (1.5 s modelled)
 and 2,048 × 32 = 65,536 at key generation (11.3 s modelled); the campaign's timing model (70.8 K
 per signature, 527 K per key generation) assumes it (`data/report/check_pick.py`, "+k·2^(a−1) +
 ceil(v/2)" for the one-PRF signer); the verifier never sees secrets except the opened ones, which
@@ -290,6 +318,50 @@ enc separates the two layouts' keys. Layout 1 is a build option because it makes
 identical to leanVM's signer (the oracle), which section 8 item 3 uses. A signature opens one leaf
 per FORS tree, so it never reveals both halves of one PRF2 output; two signatures on one instance
 may, which reveals two secrets, exactly as layout 1 would.
+
+**Security of layout 3.** Claim: under the assumption that already carries layouts 1 and 2 (Keccak
+with a secret 256-bit SK.seed in its input is a PRF; in the ideal-permutation model, Keccak-f[1600]
+is a random permutation), all the WOTS+C and FORS secrets of a layout-3 key are jointly
+indistinguishable from independent uniform 16-byte strings, with the same bound as for layout 2.
+
+1. *One call.* PRF8(x) is the first 1,024 bits of the output of the sponge Keccak[c = 512] on the
+   padded input. The sponge construction with a random permutation is indifferentiable from a random
+   oracle with arbitrary output length up to a distinguishing advantage of about N²/2^(c+1) for N
+   permutation queries (Bertoni, Daemen, Peeters, Van Assche, "On the Indifferentiability of the
+   Sponge Construction", EUROCRYPT 2008, LNCS 4965, pp. 181-197, its main theorem; cryptobib key
+   `EC:BDPV08`; the bound is quoted from memory, the paper was not re-read for this revision). With c = 512 the bound is N²/2^513: nothing
+   below 2^256 work. The bound does not depend on how many output bits are read, as long as they
+   are read by the sponge's own squeezing rule; reading 128 bytes of a 136-byte rate is that rule
+   (it is what SHAKE256 does for any output length up to 136 bytes per permutation). So PRF8 keyed
+   by SK.seed is a PRF with 1,024-bit outputs, to the same advantage as PRF2 with 256-bit outputs
+   (key search 2^256, capacity 2^256), and its eight 16-byte fields are jointly uniform and
+   independent: the generic 128-bit level of the scheme (n = 16) is not affected. What is *not*
+   claimed: more than the capacity's generic security, or anything if more than the rate were read
+   (bytes 136..199 are never output).
+2. *Many calls.* Distinct calls have distinct inputs (the group index in the address), so their
+   outputs are independent in the PRF game, as for layouts 1 and 2.
+3. *Domain separation from every other hash call.* An input of PRF8 is 80 bytes with the type word
+   12 or 13 at bytes 32..36. Every other call of table 2.2 either has another length, so another
+   padded block (F 64, Enc 68, T_k 320, T_v 1,072, PRF_msg 93, H_msg 84, seed' 73, PK.seed / SK.prf
+   44, the test DRBG 63, the leaf tag 67), or is an 80-byte call of the form PK.seed ‖ ADRS ‖ 32
+   bytes with another type word (H: 2 or 3; PRF: 5, 6, 8; PRF2: 9, 10, 11). No verifier-visible
+   hash and no other signer hash uses types 12 and 13, so no PRF8 input is ever the input of
+   another call, and the first 32 output bytes of a PRF8 call (which equal Keccak-256 of its input)
+   are the output of no other call. A layout-3 key never makes a PRF2 call for a secret and a
+   layout-2 key never makes a PRF8 call; and their SK.seed differ anyway (enc).
+4. *What a signature reveals.* One secret per FORS tree: 16 of the 128 output bytes of one call.
+   The other seven secrets of that call stay secret by item 1 (joint pseudorandomness), exactly as
+   the other half of a PRF2 output does in layout 2. Signatures that reuse a FORS instance can
+   reveal up to all eight fields of one call (128 of the 200 state bytes after the permutation);
+   the 72 unrevealed bytes (576 bits) keep the state, hence SK.seed, out of reach, and the revealed
+   fields are the ones layout 1 would reveal too.
+5. *What changes for an implementation attack.* One permutation now carries eight secrets instead
+   of two: a fault or a leak in one PRF8 call touches eight FORS leaves (or eight chains) of one
+   instance. For FORS the leaf tag (4.6) and verify-before-release see such a fault as they see one
+   in layout 2 (another P on a used leaf is refused); for key generation a faulted WOTS secret
+   gives a wrong leaf value, which is then the stored and re-checked value, as in layout 2. The
+   device wipes the whole 128-byte output and the output state after use (the `secret_ctx_t` wipe
+   in `ls_dev.c`; the generic path wipes its 200-byte state and 128-byte digest).
 
 ## 4. Algorithms
 
@@ -650,6 +722,29 @@ against the 180 s budget. Phase 2's
 "+421" for the countermeasures was 283 (P99a verify) + 138 (redundant index, coin and S-write);
 here it is 289 + 1, the coin and the state write being checked by re-reading the state (check 2).
 
+### 5.4 Layout 3 (eight secrets per PRF call)
+
+Counted on the layout-3 vector key (`vectors_layout3.json`), expected as in 5.1 and 5.2:
+
+| | layout 2 | layout 3 | saved |
+|---|---:|---:|---:|
+| FORS secrets per signature | 17 × 512 = 8,704 | 17 × 128 = 2,176 | 6,528 |
+| FORS in all | 43,506 | 36,978 | 6,528 |
+| WOTS+C secrets per signature | 32 | 8 | 24 |
+| fixed part of a signature | 43,978 | 37,426 | 6,552 |
+| mean signature at s = 1,023 | 70,103 | 63,551 | 6,552 (9.3 %) |
+| p50 / p95 / p99 / p99.9 at s = 1,023 | 65,592 / 107,118 / 133,953 / 171,827 | 59,040 / 100,566 / 127,401 / 165,275 | 6,552 |
+| mean signature at s = 0 | 61,928 | 55,376 | 6,552 |
+| a kept leaf at key generation | 32 + 192 + 8 = 232 | 8 + 192 + 8 = 208 | 24 |
+| key generation, leaves | 475,136 | 425,984 | 49,152 |
+| key generation, total (expected) | 578,648 | 529,496 | 49,152 (8.5 %) |
+| key generation, counted on the vector key of the layout | 578,622 | 528,874 | (another kept set: 26,694 nodes, 24,647 surrogates) |
+| key-generation slices of 11,600 (tree + re-check) | 46 + 5 | 42 + 5 | 4 |
+| FORS trees per slice of 11,600 | 4 (10,236) | 5 (10,875) | |
+
+The grind and the counter search are unchanged (they are verifier-visible hashes). Seconds at the
+rates measured on the device: `notes/ledger-poc/keccak-opt2.md`.
+
 ## 6. Test mode and the vectors
 
 ### 6.1 Test mode and device mode
@@ -709,6 +804,13 @@ and the coins and set the state.
   counter search takes the second admissible counter). State and tags stay as they were.
 - **refusal**: the state after `s1023` (count 1,024) and the result REFUSED.
 - **layout_one_prf**: the layout-1 key and one signature.
+- **`vectors_layout3.json`** (a second file with the same fields; `leansphincs_ref.py vectors3`,
+  re-derived by `check3`): the vector seed at layout 3 (enc byte 3, another seed', kept set and
+  public key), the eight planned signatures `s0` .. `s1023` at the same messages and test
+  randomness, the refusal at the cap, and unit vectors of PRF8 (the whole 128-byte output of one
+  WOTS and one FORS group, and of the empty input). The searched reuse vectors are layout 2's only
+  (their seeds were searched on its kept set). `kept_table_layout3.hex`,
+  `expected_counts_layout3.json`, `checks/verify_inputs_layout3.txt` (8 signatures, 5 corrupted).
 - **units**: an address, Keccak256(""), coin draws for s = 0, 1, 512, 1,023 from one DRBG, a leaf
   tag, two state pages, FNV-1a-32 of "abc".
 - **key**: also the re-check's slices and `header_root_check`.
@@ -723,6 +825,7 @@ and the coins and set the state.
 | D3 | signer-only address types 9, 10, 11; surrogates keep leanVM's type 8 with j in word 3 | domain separation by the type word, the mechanism of all other calls; type 8 equals leanVM's for its contiguous case |
 | D4 | kept set by 24-bit fields of PRF2 blocks, first occurrences, sorted (3.2) | exact uniformity with no modular reduction; 205 perms; bounded 8 KB RAM |
 | D5 | default secret layout 2 (two per PRF) | −8,736 perms per signature, −65,536 per key; the timing model assumes it; layout 1 stays as the oracle-identical option |
+| D20 | secret layout 3: eight secrets from the first 128 bytes of one sponge output block (PRF8), address types 12 and 13, enc byte 3 (3.4) | −6,552 perms per signature and −49,152 per key against layout 2; one squeeze of Keccak[c = 512] within its rate, so the sponge's indifferentiability bound applies unchanged; a build option beside layout 2 until the device confirms the gain |
 | D6 | flash cache = all kept leaf values + levels 12..23 whole (163,808 B), not the model's 1,024-node plan | path 21 perms on average instead of ≈ 1,035; 171.5 KB of the 400 KB window |
 | D7 | R_t = R0 + t mod 2^128 (big-endian), R0 = PRF_msg(SK.prf, opt_rand, M) once | "varied arithmetically", one perm per attempt; R reveals nothing about t to a party that sees only signatures, since R0 is secret and uniform (the host, which times the device, is another matter: 4.3, 4.7) |
 | D8 | coin by rejection on 24-bit draws, accept iff u < 2^11 − s | exact β(s), integer only |

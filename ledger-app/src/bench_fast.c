@@ -2,6 +2,8 @@
 
 #include "bench_fast.h"
 #include "crypto/keccak.h"
+#include "crypto/ls_dev.h"
+#include "crypto/ls_fors.h"
 #include "crypto/ls_hash.h"
 #include "crypto/ls_hash_fast.h"
 #include "crypto/ls_hash_generic.h"
@@ -12,6 +14,13 @@
 // (host/poc_bench.py, bench_expected). All inputs are zero: PK.seed, SK.seed, PK.root, the
 // message; the address is {WOTS_HASH, key pair 1, chain 2, hash 0} as in modes 1 to 3.
 
+// Modes 18 to 20 exist in a test build only: a device-mode build has the reviewed app's modes.
+#ifdef LS_TEST_MODE
+#define BENCH_LAYOUT_MODES LS_TEST_MODE
+#else
+#define BENCH_LAYOUT_MODES 0
+#endif
+
 static void put_be32(uint8_t *p, uint32_t x) {
     p[0] = (uint8_t) (x >> 24);
     p[1] = (uint8_t) (x >> 16);
@@ -19,16 +28,108 @@ static void put_be32(uint8_t *p, uint32_t x) {
     p[3] = (uint8_t) x;
 }
 
+#if LS_HASH_FAST && BENCH_LAYOUT_MODES
+// Modes 19 and 20: the secrets of one FORS tree or one WOTS+C key by layout 1, 2 or 3 (SPEC 3.4)
+// from a zero PK.seed and SK.seed, so that ONE installed app times the three layouts. The same
+// shape as ls_dev.c's value callbacks: one output state held, a PRF call per group.
+typedef struct {
+    ls_prf_t prf;
+    uint32_t sq[LS_PRF_STATE_WORDS];
+    uint32_t have, glog, layout, key_pair;
+} bench_secret_t;
+
+static const uint32_t BENCH_WOTS_TYPE[3] = {LS_ADRS_WOTS_PRF, LS_ADRS_WOTS_PRF2, LS_ADRS_WOTS_PRF8};
+static const uint32_t BENCH_FORS_TYPE[3] = {LS_ADRS_FORS_PRF, LS_ADRS_FORS_PRF2, LS_ADRS_FORS_PRF8};
+static const uint8_t  BENCH_GLOG[3] = {0, 1, 3};
+
+static void bench_group(bench_secret_t *c, const ls_adrs_t *adrs, uint32_t group) {
+    if (c->have != group + 1) {
+        ls_prf_squeeze(c->sq, &c->prf, adrs);
+        c->have = group + 1;
+    }
+}
+
+static void bench_fors_secret(void *vctx, uint32_t tree, uint32_t leaf, ls_val_t *out) {
+    bench_secret_t *c = (bench_secret_t *) vctx;
+    uint32_t        group = (tree << (LS_A - c->glog)) + (leaf >> c->glog);
+    const ls_adrs_t adrs = {BENCH_FORS_TYPE[c->layout - 1], c->key_pair, 0, group};
+    bench_group(c, &adrs, group);
+    ls_prf_squeezed(out, c->sq, leaf & ((1u << c->glog) - 1u));
+}
+
+static void bench_wots_secret(void *vctx, uint32_t chain, ls_val_t *out) {
+    bench_secret_t *c = (bench_secret_t *) vctx;
+    uint32_t        group = chain >> c->glog;
+    const ls_adrs_t adrs = {BENCH_WOTS_TYPE[c->layout - 1], c->key_pair, group, 0};
+    bench_group(c, &adrs, group);
+    ls_prf_squeezed(out, c->sq, chain & ((1u << c->glog) - 1u));
+}
+#endif
+
 bool bench_fast(uint8_t p1, uint8_t p2, uint32_t count, uint8_t out[16]) {
     static const uint8_t zero[32] = {0};
     ls_adrs_t            adrs = {LS_ADRS_WOTS_HASH, 1, 2, 0};
     uint32_t             acc = 0;
 
     memset(out, 0, 16);
-    if (p2 > 1) {
+    if (p2 > 1 && p1 != 19 && p1 != 20) {
         return false;
     }
     switch (p1) {
+#if LS_HASH_FAST && BENCH_LAYOUT_MODES
+        case 18: {  // PRF8 on a prepared state into a held output state (layout 3's secrets, the
+                    // surrogates): hash address 0 .. count - 1; the XOR of the last call's 8 values
+            ls_prf_t p;
+            uint32_t sq[LS_PRF_STATE_WORDS] = {0};
+            ls_prf_init(&p, zero, zero);
+            for (uint32_t i = 0; i < count; i++) {
+                adrs.word3 = i;
+                ls_prf_squeeze(sq, &p, &adrs);
+            }
+            for (uint32_t i = 0; i < 8; i++) {
+                ls_val_t v;
+                uint8_t  b[LS_N];
+                ls_prf_squeezed(&v, sq, i);
+                ls_val_to_bytes(b, &v);
+                for (uint32_t j = 0; j < LS_N; j++) {
+                    out[j] ^= b[j];
+                }
+            }
+            ls_prf_wipe(&p);
+            keccak_wipe(sq, LS_PRF_STATE_WORDS);
+            return p2 == 0;
+        }
+        case 19:    // count FORS trees (tree i mod 17 of instance 1, leaf i mod 1,024 opened) with the
+                    // secrets of layout P2 + 1: the XOR of the roots
+        case 20: {  // count WOTS+C public keys (key pairs 0 .. count - 1) with the secrets of layout
+                    // P2 + 1: the XOR of the leaves
+            bench_secret_t c;
+            uint8_t        opening[LS_FORS_OPENING_BYTES], v[LS_N];
+            if (p2 > 2) {
+                return false;
+            }
+            c.layout = p2 + 1u;
+            c.glog = BENCH_GLOG[p2];
+            c.key_pair = 1;
+            c.have = 0;
+            ls_prf_init(&c.prf, zero, zero);
+            for (uint32_t i = 0; i < count; i++) {
+                if (p1 == 19) {
+                    ls_fors_sign_tree_v(opening, v, zero, 1, i % LS_K, i & ((1u << LS_A) - 1u), bench_fors_secret, &c);
+                } else {
+                    c.key_pair = i;
+                    c.have = 0;
+                    ls_wots_pk_from_secret_v(v, zero, i, bench_wots_secret, &c);
+                }
+                for (uint32_t j = 0; j < LS_N; j++) {
+                    out[j] ^= v[j];
+                }
+            }
+            ls_prf_wipe(&c.prf);
+            keccak_wipe(c.sq, LS_PRF_STATE_WORDS);
+            return true;
+        }
+#endif
         case 1:  // F, generic path (p2 = 1 only; p2 = 0 is main.c's)
             for (uint32_t i = 0; i < count; i++) {
                 ls_generic_th16(out, zero, &adrs, out);

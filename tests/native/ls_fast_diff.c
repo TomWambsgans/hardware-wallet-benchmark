@@ -198,6 +198,39 @@ int main(int argc, char **argv) {
             same("PRF value vs generic", ctxo, gen, LS_N, i);
         }
 
+        // PRF8 (SPEC 2.2, layout 3): the first 128 bytes of the output block, by ls_prf_squeeze
+        // (a held output state, values read as lanes) and by ls_prf_out, against the generic
+        // route (block, absorb, pad, permute, squeeze 32 words: ls_dev.c's sponge_short). Its
+        // first 32 bytes are Keccak-256 (the streaming sponge above).
+        {
+            uint32_t sq[LS_PRF_STATE_WORDS], blockw[20] = {0}, stw[50] = {0}, outw[32];
+            uint8_t  got[128], want[128];
+            uint8_t *bb = (uint8_t *) blockw;
+            ls_val_t v8;
+            memcpy(bb, pk_seed, LS_N);
+            memcpy(bb + LS_N, adrs_bytes, LS_ADRS_BYTES);
+            memcpy(bb + LS_N + LS_ADRS_BYTES, sk_seed, LS_SEED_BYTES);
+            keccak_absorb(stw, blockw, 20);
+            keccak_pad(stw, 80);
+            keccak_permute(stw);
+            keccak_squeeze(outw, stw, 32);
+            memcpy(want, outw, 128);
+            same("PRF8 generic route, first 32 bytes vs sponge", want, ref, 32, i);
+            p0 = g_ls_permutations;
+            ls_prf_squeeze(sq, &prf, &adrs);
+            if (g_ls_permutations - p0 != 1) {
+                printf("FAIL: PRF8 squeeze counted %u permutations (case %u)\n", (unsigned) (g_ls_permutations - p0), (unsigned) i);
+                exit(1);
+            }
+            for (uint32_t j = 0; j < 8; j++) {
+                ls_prf_squeezed(&v8, sq, j);
+                ls_val_to_bytes(got + LS_N * j, &v8);
+            }
+            same("PRF8 squeeze (8 values) vs generic route", got, want, 128, i);
+            ls_prf_out(got, 128, &prf, &adrs);
+            same("PRF8 ls_prf_out(128) vs generic route", got, want, 128, i);
+        }
+
         // T_l over 0 to 70 values (block boundaries at 14, 31, 48, 65) against the byte stream.
         if (i % 8 == 0) {
             ls_keccak_t k;
@@ -281,17 +314,27 @@ int main(int argc, char **argv) {
             for (uint32_t j = 0; j < 50; j++) {
                 in[j] = keep[j] = rnd();
             }
+            // keccak_permute_from works in the permutation's representation (KECCAK_PERM 3, 4: the
+            // v3 one; keccak_state_encode / decode do nothing otherwise): in and keep hold the
+            // encoded input, plain its plain form; outputs are decoded before they are compared.
+            uint32_t plain[50];
+            memcpy(plain, in, sizeof(in));
+            keccak_state_encode(in);
+            keccak_state_encode(keep);
             keccak_permute_from(out, in);
             same("permute_from leaves its input", in, keep, sizeof(in), i);
+            keccak_state_decode(out);
+            memcpy(in, plain, sizeof(in));
             keccak_permute(in);
             same("permute_from vs permute", out, in, sizeof(in), i);
-            memcpy(in, keep, sizeof(in));
+            memcpy(in, plain, sizeof(in));
             keccak_permute_variant(in, 1);
             same("permutation variant 1", out, in, sizeof(in), i);
-            memcpy(in, keep, sizeof(in));
+            memcpy(in, plain, sizeof(in));
             keccak_permute_variant(in, 2);
             same("permutation variant 2", out, in, sizeof(in), i);
             keccak_permute_from(keep, keep);
+            keccak_state_decode(keep);
             same("permute_from in place", out, keep, sizeof(in), i);
         }
     }

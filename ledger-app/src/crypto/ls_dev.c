@@ -10,7 +10,8 @@
 
 // The flash plan, the 3-byte kept table and the level arithmetic are P99r's.
 LS_STATIC_ASSERT(LS_H == 24 && LS_K == 17 && LS_A == 10 && LS_T == 127 && LS_N == 16, ls_dev_is_p99r);
-LS_STATIC_ASSERT(LS_DEV_LAYOUT == 1 || LS_DEV_LAYOUT == 2, ls_dev_layout);
+LS_STATIC_ASSERT(LS_DEV_LAYOUT == 1 || LS_DEV_LAYOUT == 2 || LS_DEV_LAYOUT == 3, ls_dev_layout);
+LS_STATIC_ASSERT(LS_V % 8 == 0 && LS_A >= 3, ls_dev_layout3_groups);
 LS_STATIC_ASSERT(sizeof(ls_dev_node_t) == 20, ls_dev_node_is_the_checkpoint_entry);
 LS_STATIC_ASSERT(LS_STORE_BYTES == 187904 && LS_CKPT_BYTES <= LS_DEV_PAGE, ls_dev_store_plan);
 LS_STATIC_ASSERT(LS_STATE_BYTES == 286 && LS_OFF_TAGS % LS_DEV_PAGE == 0, ls_dev_state_page);
@@ -32,7 +33,10 @@ uint32_t g_ls_fault_skip_counter;  // 1: the counter search misses the least adm
 LS_STATIC_ASSERT(LS_OFF_LEAF % LS_DEV_PAGE == 0 && LS_OFF_LEVELS % LS_DEV_PAGE == 0, ls_dev_page_aligned);
 
 // Permutations of one WOTS+C public key and of one FORS tree, with the secrets.
-#if LS_DEV_LAYOUT == 2
+#if LS_DEV_LAYOUT == 3
+#define LEAF_PERMS (LS_V / 8 + LS_V * (LS_CHAIN_LEN - 1) + LS_PERMS_WOTS_PK)  // 208
+#define TREE_PERMS ((1u << (LS_A - 3)) + (2u << LS_A) - 1u)                   // 2,175
+#elif LS_DEV_LAYOUT == 2
 #define LEAF_PERMS (LS_V / 2 + LS_V * (LS_CHAIN_LEN - 1) + LS_PERMS_WOTS_PK)  // 232
 #define TREE_PERMS ((1u << (LS_A - 1)) + (2u << LS_A) - 1u)                   // 2,559
 #else
@@ -124,20 +128,26 @@ uint32_t ls_dev_perms_total(const ls_dev_t *d) {
 
 // ---- Hashes the core does not have ----
 
-// Keccak-256 of len < 136 bytes at the start of a zeroed word block: one permutation, 32 bytes.
-static void k256_short(uint8_t out[32], const uint32_t *block, uint32_t len) {
+// The sponge of len < 136 bytes at the start of a zeroed word block: one permutation, the first
+// 4 * out_words <= 136 bytes of its output block (8 words: Keccak-256; 32 words: PRF8, SPEC 2.2).
+static void sponge_short(uint8_t *out, uint32_t out_words, const uint32_t *block, uint32_t len) {
     uint32_t state[50];
-    uint32_t digest[8];
+    uint32_t digest[32];
     memset(state, 0, sizeof(state));
     keccak_absorb(state, block, (len + 3) / 4);
     keccak_pad(state, len);
     keccak_permute(state);
     g_ls_permutations++;
-    keccak_squeeze(digest, state, 8);
-    memcpy(out, digest, 32);
+    keccak_squeeze(digest, state, out_words);
+    memcpy(out, digest, 4 * out_words);
     // Every caller hashes a secret (seed, seed', the test DRBG's seed): the state gives it back.
     wipe(state, sizeof(state));
     wipe(digest, sizeof(digest));
+}
+
+// Keccak-256 of len < 136 bytes at the start of a zeroed word block: one permutation, 32 bytes.
+static void k256_short(uint8_t out[32], const uint32_t *block, uint32_t len) {
+    sponge_short(out, 8, block, len);
 }
 
 // The leaf tag (SPEC 4.6): what the one-time key of leaf idx signed, the FORS public key P and
@@ -180,6 +190,21 @@ static void prf2(const ls_dev_t *d, uint8_t out[32], uint32_t type, uint32_t key
     wipe(block, sizeof(block));
 }
 
+#if LS_DEV_LAYOUT == 3
+// PRF8 (SPEC 2.2, layout 3), generic path: the same input, the first 128 bytes of the output block.
+LS_MAYBE_UNUSED static void prf8(const ls_dev_t *d, uint8_t out[128], uint32_t type, uint32_t key_pair,
+                                 uint32_t word2, uint32_t word3) {
+    const ls_adrs_t adrs = {type, key_pair, word2, word3};
+    uint32_t        block[20];
+    uint8_t        *b = (uint8_t *) block;
+    memcpy(b, d->pk, LS_N);
+    ls_adrs_bytes(b + LS_N, &adrs);
+    memcpy(b + LS_PREFIX_BYTES, d->sk_seed, LS_SEED_BYTES);
+    sponge_short(out, 32, block, LS_PREFIX_BYTES + LS_SEED_BYTES);
+    wipe(block, sizeof(block));
+}
+#endif
+
 // SPEC 3.1: seed' = Keccak-256(tag | enc | seed), then leanVM's expand_key on seed'.
 // Sets sk_seed, sk_prf and PK.seed (pk[0..16]). 3 permutations.
 static void derive_key(ls_dev_t *d, const uint8_t seed[32], uint32_t epoch) {
@@ -213,23 +238,42 @@ static void derive_key(ls_dev_t *d, const uint8_t seed[32], uint32_t epoch) {
 }
 
 // SPEC 3.3: the value of a node with no kept leaf below it.
-static void surrogate_value(const ls_dev_t *d, uint32_t z, uint32_t j, uint8_t out[LS_N]) {
+LS_MAYBE_UNUSED static void surrogate_value(const ls_dev_t *d, uint32_t z, uint32_t j, uint8_t out[LS_N]) {
     const ls_adrs_t adrs = {LS_ADRS_PRUNED_NODE, 0, z, j};
     ls_prf(out, d->pk, d->sk_seed, &adrs);
 }
 
 // ---- Secrets (SPEC 3.4), given to the core through its callbacks ----
 
+// One PRF call gives SECRET_GROUP secrets: 1 (layout 1, PRF), 2 (layout 2, PRF2: Keccak-256's 32
+// bytes) or 8 (layout 3, PRF8: the first 128 bytes of the sponge's output block).
+#if LS_DEV_LAYOUT == 3
+#define SECRET_GROUP_LOG 3u
+#define SECRET_WOTS_TYPE LS_ADRS_WOTS_PRF8
+#define SECRET_FORS_TYPE LS_ADRS_FORS_PRF8
+#elif LS_DEV_LAYOUT == 2
+#define SECRET_GROUP_LOG 1u
+#define SECRET_WOTS_TYPE LS_ADRS_WOTS_PRF2
+#define SECRET_FORS_TYPE LS_ADRS_FORS_PRF2
+#else
+#define SECRET_GROUP_LOG 0u
+#define SECRET_WOTS_TYPE LS_ADRS_WOTS_PRF
+#define SECRET_FORS_TYPE LS_ADRS_FORS_PRF
+#endif
+#define SECRET_GROUP (1u << SECRET_GROUP_LOG)
+
 typedef struct {
     ls_dev_t *d;
     uint32_t  idx;
-    uint32_t  have;          // layout 2: 1 + the pair held in `pair`, 0 = none
+    uint32_t  have;          // 1 + the group held in `grp`, 0 = none
     uint8_t   secret_phase;  // the phase the PRF calls are counted to
-    uint8_t   pair[32];
+    uint8_t   grp[LS_N * SECRET_GROUP];  // the group's secrets as bytes
 #if LS_HASH_FAST
     ls_prf_t  prf;           // PK.seed | ADRS | SK.seed as an input state (wiped with the context)
-    uint32_t  have_v;        // as `have`, for pair_v
-    ls_val_t  pair_v[2];     // the pair as values (ls_hash_fast.h)
+    uint32_t  have_v;        // as `have`, for sq
+    uint32_t  sq[LS_PRF_STATE_WORDS];  // the PRF call's whole output state: the group's secrets
+                                       // are its first lanes (ls_prf_squeeze); it determines
+                                       // SK.seed and is wiped with the context
 #endif
 } secret_ctx_t;
 
@@ -245,57 +289,41 @@ static void secret_ctx_init(secret_ctx_t *c, ls_dev_t *d, uint32_t idx, uint8_t 
 #endif
 }
 
-static void wots_secret(void *vctx, uint32_t chain, uint8_t out[LS_N]) {
-    secret_ctx_t *c = (secret_ctx_t *) vctx;
-    uint8_t       old = set_phase(c->d, c->secret_phase);
-#if LS_DEV_LAYOUT == 2
-    uint32_t pair = chain >> 1;
-    if (c->have != pair + 1) {
+// The group of `adrs` as bytes in c->grp (one PRF call unless it is the group held).
+static void secret_group(secret_ctx_t *c, const ls_adrs_t *adrs, uint32_t group) {
+    if (c->have != group + 1) {
 #if LS_HASH_FAST
-        const ls_adrs_t adrs2 = {LS_ADRS_WOTS_PRF2, c->idx, pair, 0};
-        ls_prf_out(c->pair, 32, &c->prf, &adrs2);
+        ls_prf_out(c->grp, LS_N * SECRET_GROUP, &c->prf, adrs);
+#elif LS_DEV_LAYOUT == 3
+        prf8(c->d, c->grp, adrs->type, adrs->key_pair, adrs->word2, adrs->word3);
+#elif LS_DEV_LAYOUT == 2
+        prf2(c->d, c->grp, adrs->type, adrs->key_pair, adrs->word2, adrs->word3);
 #else
-        prf2(c->d, c->pair, LS_ADRS_WOTS_PRF2, c->idx, pair, 0);
+        ls_prf(c->grp, c->d->pk, c->d->sk_seed, adrs);
 #endif
-        c->have = pair + 1;
+        c->have = group + 1;
     }
-    memcpy(out, c->pair + LS_N * (chain & 1u), LS_N);
-#else
-    const ls_adrs_t adrs = {LS_ADRS_WOTS_PRF, c->idx, chain, 0};
-#if LS_HASH_FAST
-    ls_prf_out(out, LS_N, &c->prf, &adrs);
-#else
-    ls_prf(out, c->d->pk, c->d->sk_seed, &adrs);
-#endif
-#endif
+}
+
+static void wots_secret(void *vctx, uint32_t chain, uint8_t out[LS_N]) {
+    secret_ctx_t   *c = (secret_ctx_t *) vctx;
+    uint8_t         old = set_phase(c->d, c->secret_phase);
+    uint32_t        group = chain >> SECRET_GROUP_LOG;
+    const ls_adrs_t adrs = {SECRET_WOTS_TYPE, c->idx, group, 0};
+    secret_group(c, &adrs, group);
+    memcpy(out, c->grp + LS_N * (chain & (SECRET_GROUP - 1u)), LS_N);
     set_phase(c->d, old);
 }
 
 // The fast build signs FORS through fors_secret_v; this byte form stays for LS_HASH_FAST = 0 and
 // for tests/review (review_attacks.c wraps it in a faulty callback).
 LS_MAYBE_UNUSED static void fors_secret(void *vctx, uint32_t tree, uint32_t leaf, uint8_t out[LS_N]) {
-    secret_ctx_t *c = (secret_ctx_t *) vctx;
-    uint8_t       old = set_phase(c->d, c->secret_phase);
-#if LS_DEV_LAYOUT == 2
-    uint32_t pair = (tree << (LS_A - 1)) + (leaf >> 1);
-    if (c->have != pair + 1) {
-#if LS_HASH_FAST
-        const ls_adrs_t adrs2 = {LS_ADRS_FORS_PRF2, c->idx, 0, pair};
-        ls_prf_out(c->pair, 32, &c->prf, &adrs2);
-#else
-        prf2(c->d, c->pair, LS_ADRS_FORS_PRF2, c->idx, 0, pair);
-#endif
-        c->have = pair + 1;
-    }
-    memcpy(out, c->pair + LS_N * (leaf & 1u), LS_N);
-#else
-    const ls_adrs_t adrs = {LS_ADRS_FORS_PRF, c->idx, 0, (tree << LS_A) + leaf};
-#if LS_HASH_FAST
-    ls_prf_out(out, LS_N, &c->prf, &adrs);
-#else
-    ls_prf(out, c->d->pk, c->d->sk_seed, &adrs);
-#endif
-#endif
+    secret_ctx_t   *c = (secret_ctx_t *) vctx;
+    uint8_t         old = set_phase(c->d, c->secret_phase);
+    uint32_t        group = (tree << (LS_A - SECRET_GROUP_LOG)) + (leaf >> SECRET_GROUP_LOG);
+    const ls_adrs_t adrs = {SECRET_FORS_TYPE, c->idx, 0, group};
+    secret_group(c, &adrs, group);
+    memcpy(out, c->grp + LS_N * (leaf & (SECRET_GROUP - 1u)), LS_N);
 #ifdef LS_FAULT_INJECT
     if (g_ls_fault_fors && tree == 0 && leaf == ((uint32_t) c->d->u.sg.fors_leaves[0] ^ 0x3FFu)) {
         out[0] ^= 0x01;
@@ -306,48 +334,34 @@ LS_MAYBE_UNUSED static void fors_secret(void *vctx, uint32_t tree, uint32_t leaf
 
 #if LS_HASH_FAST
 // The same secrets as values in the hash state's representation: the PRF's output lanes go to
-// the next hash without becoming bytes. The phase is switched only around a PRF call.
-static void wots_secret_v(void *vctx, uint32_t chain, ls_val_t *out) {
-    secret_ctx_t *c = (secret_ctx_t *) vctx;
-#if LS_DEV_LAYOUT == 2
-    uint32_t pair = chain >> 1;
-    if (c->have_v != pair + 1) {
-        const ls_adrs_t adrs2 = {LS_ADRS_WOTS_PRF2, c->idx, pair, 0};
-        uint8_t         old = set_phase(c->d, c->secret_phase);
-        ls_prf_vals(c->pair_v, 2, &c->prf, &adrs2);
+// the next hash without becoming bytes, read from the output state the context holds (no copy of
+// the group, no scratch state to wipe per call). The phase is switched only around a PRF call.
+static void secret_group_v(secret_ctx_t *c, const ls_adrs_t *adrs, uint32_t group) {
+    if (c->have_v != group + 1) {
+        uint8_t old = set_phase(c->d, c->secret_phase);
+        ls_prf_squeeze(c->sq, &c->prf, adrs);
         set_phase(c->d, old);
-        c->have_v = pair + 1;
+        c->have_v = group + 1;
     }
-    *out = c->pair_v[chain & 1u];
-#else
-    const ls_adrs_t adrs = {LS_ADRS_WOTS_PRF, c->idx, chain, 0};
-    uint8_t         old = set_phase(c->d, c->secret_phase);
-    ls_prf_vals(out, 1, &c->prf, &adrs);
-    set_phase(c->d, old);
-#endif
+}
+
+static void wots_secret_v(void *vctx, uint32_t chain, ls_val_t *out) {
+    secret_ctx_t   *c = (secret_ctx_t *) vctx;
+    uint32_t        group = chain >> SECRET_GROUP_LOG;
+    const ls_adrs_t adrs = {SECRET_WOTS_TYPE, c->idx, group, 0};
+    secret_group_v(c, &adrs, group);
+    ls_prf_squeezed(out, c->sq, chain & (SECRET_GROUP - 1u));
 }
 
 static void fors_secret_v(void *vctx, uint32_t tree, uint32_t leaf, ls_val_t *out) {
-    secret_ctx_t *c = (secret_ctx_t *) vctx;
-#if LS_DEV_LAYOUT == 2
-    uint32_t pair = (tree << (LS_A - 1)) + (leaf >> 1);
-    if (c->have_v != pair + 1) {
-        const ls_adrs_t adrs2 = {LS_ADRS_FORS_PRF2, c->idx, 0, pair};
-        uint8_t         old = set_phase(c->d, c->secret_phase);
-        ls_prf_vals(c->pair_v, 2, &c->prf, &adrs2);
-        set_phase(c->d, old);
-        c->have_v = pair + 1;
-    }
-    *out = c->pair_v[leaf & 1u];
-#else
-    const ls_adrs_t adrs = {LS_ADRS_FORS_PRF, c->idx, 0, (tree << LS_A) + leaf};
-    uint8_t         old = set_phase(c->d, c->secret_phase);
-    ls_prf_vals(out, 1, &c->prf, &adrs);
-    set_phase(c->d, old);
-#endif
+    secret_ctx_t   *c = (secret_ctx_t *) vctx;
+    uint32_t        group = (tree << (LS_A - SECRET_GROUP_LOG)) + (leaf >> SECRET_GROUP_LOG);
+    const ls_adrs_t adrs = {SECRET_FORS_TYPE, c->idx, 0, group};
+    secret_group_v(c, &adrs, group);
+    ls_prf_squeezed(out, c->sq, leaf & (SECRET_GROUP - 1u));
 #ifdef LS_FAULT_INJECT
     // fors_secret's fault: bit 0 of byte 0 of the secret, which is bit 0 of word 0 in both
-    // representations (lane 0's bit 0; ls_hash_fast.c). The cached pair is not touched.
+    // representations (lane 0's bit 0; ls_hash_fast.c). The held group is not touched.
     if (g_ls_fault_fors && tree == 0 && leaf == ((uint32_t) c->d->u.sg.fors_leaves[0] ^ 0x3FFu)) {
         out->w[0] ^= 0x01u;
     }
@@ -425,12 +439,33 @@ static uint32_t level_off(uint32_t z, uint32_t j) {
 static void kg_emit(ls_dev_t *d, uint32_t z, uint32_t j, const uint8_t v[LS_N]);
 static void kg_check(ls_dev_t *d, uint32_t z, uint32_t j, const uint8_t v[LS_N]);
 
+#if LS_HASH_FAST
+// The walk's hashes on prepared states (ls_hash_fast.h): H for the nodes, PRF for the surrogates,
+// made once per step instead of once per hash. `sq` is the PRF's output state (it determines
+// SK.seed); the owner wipes the whole object when the step's walk is over.
+typedef struct {
+    ls_th_t  th;
+    ls_prf_t prf;
+    uint32_t sq[LS_PRF_STATE_WORDS];
+} walk_hash_t;
+
+static void walk_hash_init(walk_hash_t *h, const ls_dev_t *d) {
+    ls_th_init(&h->th, d->pk);
+    ls_prf_init(&h->prf, d->pk, d->sk_seed);
+    keccak_stack_wipe();  // what the conversion of SK.seed left below this frame
+}
+#endif
+
 typedef struct {
     ls_dev_node_t *stack;
     uint8_t       *depth;
+    uint8_t        cap;                    // entries `stack` has room for: no push beyond it
     uint8_t        ph_node, ph_surrogate;  // phases the hashes are counted to
     bool           store;                  // key generation: nodes of levels 12..23 go to storage
     bool           check;                  // the re-check: nodes of levels 12..23 are compared with storage
+#if LS_HASH_FAST
+    walk_hash_t   *h;
+#endif
 } walk_t;
 
 // store(z, j, v) of SPEC 4.2, or its comparison in phase V.
@@ -442,18 +477,86 @@ static void walk_emit(ls_dev_t *d, const walk_t *w, uint32_t z, uint32_t j, cons
     }
 }
 
+#if LS_HASH_FAST
+// SPEC 3.3's surrogate on the walk's prepared PRF state, as a value.
+static void surrogate_v(walk_hash_t *h, uint32_t z, uint32_t j, ls_val_t *out) {
+    const ls_adrs_t adrs = {LS_ADRS_PRUNED_NODE, 0, z, j};
+    ls_prf_squeeze(h->sq, &h->prf, &adrs);
+    ls_prf_squeezed(out, h->sq, 0);
+}
+
+// walk_emit for a value: bytes are made only for a node that is stored or compared.
+static void walk_emit_v(ls_dev_t *d, const walk_t *w, uint32_t z, uint32_t j, const ls_val_t *v) {
+    if ((w->store || w->check) && z >= LS_DEV_CACHE_LEVEL && z < LS_H) {
+        uint8_t b[LS_N];
+        ls_val_to_bytes(b, v);
+        walk_emit(d, w, z, j, b);
+    }
+}
+
+static void walk_surrogate_v(ls_dev_t *d, const walk_t *w, uint32_t z, uint32_t j, ls_val_t *out) {
+    set_phase(d, w->ph_surrogate);
+    surrogate_v(w->h, z, j, out);
+    walk_emit_v(d, w, z, j, out);
+}
+#else
 static void walk_surrogate(ls_dev_t *d, const walk_t *w, uint32_t z, uint32_t j, uint8_t out[LS_N]) {
     set_phase(d, w->ph_surrogate);
     surrogate_value(d, z, j, out);
     walk_emit(d, w, z, j, out);
 }
+#endif
 
 // One kept leaf x with value v: climbs while the node is complete. `top` is the level of the
 // lowest common ancestor with the next kept leaf; the climb stops at that ancestor's left child,
 // which is pushed. For the last leaf (`last`), top is the level of the root wanted and v ends as
 // its value.
-static void climb(ls_dev_t *d, const walk_t *w, uint32_t x, uint32_t top, bool last, uint8_t v[LS_N]) {
+//
+// False if the push would not fit in the walk's stack (w->cap entries); nothing is pushed then.
+// With an intact kept table (sorted, distinct) the depth never exceeds the height of the range
+// walked: 24 for the tree, 12 below a path node. A damaged table (equal or unsorted entries read
+// back from flash) can ask for more, and a push without this check wrote past the array: past
+// path_node's 12 local entries into its caller's frame and beyond (safety review 2026-11-11,
+// finding F4). The callers turn false into LS_DEV_ERR_FAULT and release nothing.
+static bool climb(ls_dev_t *d, const walk_t *w, uint32_t x, uint32_t top, bool last, uint8_t v[LS_N]) {
     uint32_t z = 0, j = x;
+#if LS_HASH_FAST
+    // The climb's value and its sibling stay in the hash state's representation: bytes are made
+    // for a stored or compared node (walk_emit_v) and at the end.
+    ls_val_t cur, sib;
+    ls_val_from_bytes(&cur, v);
+    while (z < top) {
+        const ls_val_t *left, *right;
+        if (z + 1 == top && !last) {
+            break;
+        }
+        if (j & 1u) {
+            ls_dev_node_t *t = (*w->depth > 0) ? &w->stack[*w->depth - 1] : NULL;
+            if (t != NULL && t->z == z && get_be24(t->j) == j - 1) {
+                (*w->depth)--;  // the entry stays readable until the next push
+                ls_val_from_bytes(&sib, t->v);
+            } else {
+                walk_surrogate_v(d, w, z, j - 1, &sib);
+            }
+            left = &sib;
+            right = &cur;
+        } else {
+            left = &cur;
+            walk_surrogate_v(d, w, z, j + 1, &sib);
+            right = &sib;
+        }
+        walk_emit_v(d, w, z, j, &cur);
+        z++;
+        j >>= 1;
+        set_phase(d, w->ph_node);
+        {
+            // ls_merkle_node's address (scheme.rs:262-268).
+            const ls_adrs_t adrs = {LS_ADRS_TREE, 0, z, j};
+            ls_th_h(&cur, &w->h->th, &adrs, left, right);
+        }
+    }
+    ls_val_to_bytes(v, &cur);
+#else
     uint8_t  sibling[LS_N];
     while (z < top) {
         const uint8_t *left, *right;
@@ -481,8 +584,13 @@ static void climb(ls_dev_t *d, const walk_t *w, uint32_t x, uint32_t top, bool l
         set_phase(d, w->ph_node);
         ls_merkle_node(v, d->pk, z, j, left, right);
     }
+#endif
     if (!last) {
-        ls_dev_node_t *t = &w->stack[*w->depth];
+        ls_dev_node_t *t;
+        if (*w->depth >= w->cap) {
+            return false;  // no room: never index past the stack
+        }
+        t = &w->stack[*w->depth];
         walk_emit(d, w, z, j, v);
         t->z = (uint8_t) z;
         t->j[0] = (uint8_t) (j >> 16);
@@ -491,6 +599,7 @@ static void climb(ls_dev_t *d, const walk_t *w, uint32_t x, uint32_t top, bool l
         memcpy(t->v, v, LS_N);
         (*w->depth)++;
     }
+    return true;
 }
 
 // The climb's permutations without doing them (nodes and surrogates), for the slice rule.
@@ -587,7 +696,7 @@ static void wb_reset(ls_dev_keygen_t *kg) {
     }
 }
 
-static void write_checkpoint(const ls_dev_keygen_t *kg) {
+static LS_NOINLINE void write_checkpoint(const ls_dev_keygen_t *kg) {
     uint8_t page[LS_CKPT_BYTES];
     page[0] = (uint8_t) (kg->next_rank >> 8);
     page[1] = (uint8_t) kg->next_rank;
@@ -707,21 +816,40 @@ static LS_NOINLINE int keygen_begin(ls_dev_t *d, const uint8_t seed[32], uint32_
     return LS_DEV_MORE;
 }
 
+// The key cannot be made usable (a damaged page, or a kept table that does not walk): status 0,
+// no key, nothing of it left in RAM.
+static int keygen_fail(ls_dev_t *d) {
+    uint8_t status = LS_DEV_KEY_EMPTY;
+    ls_store_write(LS_OFF_HEADER + LS_HDR_OFF_STATUS, &status, 1);
+    wipe(&d->u, sizeof(d->u));
+    wipe(d->sk_seed, sizeof(d->sk_seed));
+    wipe(d->sk_prf, sizeof(d->sk_prf));
+    d->key_status = LS_DEV_KEY_EMPTY;
+    d->op = LS_DEV_OP_NONE;
+    return LS_DEV_ERR_FAULT;
+}
+
 // Phase V (SPEC 4.2): the tree again from the stored kept table and leaf cache, every node of
 // levels 12..23 compared with its stored slot, the root with phase B's. Then phase C.
-static int keygen_recheck_step(ls_dev_t *d, uint32_t budget) {
+static LS_NOINLINE int keygen_recheck_step(ls_dev_t *d, uint32_t budget) {
     ls_dev_keygen_t *kg = &d->u.kg;
     walk_t           w;
     uint8_t          v[LS_N];
     uint32_t         used = 0;
-    bool             done = false;
+    bool             done = false, overflow = false;
 
     w.stack = kg->stack;
     w.depth = &kg->depth;
+    w.cap = (uint8_t) (sizeof(kg->stack) / sizeof(kg->stack[0]));  // 24
     w.ph_node = LS_PH_KG_RECHECK;
     w.ph_surrogate = LS_PH_KG_RECHECK;
     w.store = false;
     w.check = true;
+#if LS_HASH_FAST
+    walk_hash_t wh;
+    walk_hash_init(&wh, d);
+    w.h = &wh;
+#endif
     while (!done) {
         uint32_t r = kg->vrank;
         uint32_t x = kept_at(r);
@@ -733,12 +861,21 @@ static int keygen_recheck_step(ls_dev_t *d, uint32_t budget) {
         }
         set_phase(d, LS_PH_KG_RECHECK);
         ls_store_read(LS_OFF_LEAF + LS_N * r, v, LS_N);
-        climb(d, &w, x, top, last, v);
+        if (!climb(d, &w, x, top, last, v)) {
+            overflow = true;  // the stored kept table does not walk in 24 entries: damaged
+            break;
+        }
         used += cost;
         kg->vrank = (uint16_t) (r + 1);
         done = last;
     }
+#if LS_HASH_FAST
+    wipe(&wh, sizeof(wh));
+#endif
     account(d);
+    if (overflow) {
+        return keygen_fail(d);
+    }
     kg->recheck_slices++;
     kg->last_slice_perms = used;
     if (!done) {
@@ -746,14 +883,7 @@ static int keygen_recheck_step(ls_dev_t *d, uint32_t budget) {
     }
     if (kg->mismatch || memcmp(v, kg->root, LS_N) != 0) {
         // The stored caches do not give the root (a damaged page): the key is not made usable.
-        uint8_t status = LS_DEV_KEY_EMPTY;
-        ls_store_write(LS_OFF_HEADER + LS_HDR_OFF_STATUS, &status, 1);
-        wipe(&d->u, sizeof(d->u));
-        wipe(d->sk_seed, sizeof(d->sk_seed));
-        wipe(d->sk_prf, sizeof(d->sk_prf));
-        d->key_status = LS_DEV_KEY_EMPTY;
-        d->op = LS_DEV_OP_NONE;
-        return LS_DEV_ERR_FAULT;
+        return keygen_fail(d);
     }
 
     // Phase C, in this order: the tag store empty, the state page (empty bitmap), then the
@@ -786,26 +916,53 @@ static void recheck_begin(ls_dev_keygen_t *kg, const uint8_t root[LS_N]) {
     kg->recheck_slices = 0;
 }
 
-static LS_NOINLINE int keygen_step(ls_dev_t *d, uint32_t budget) {
-    ls_dev_keygen_t *kg = &d->u.kg;
-    walk_t           w;
-    uint8_t          v[LS_N];
-    uint32_t         used = 0;
-    bool             done = false;
+// leaf(x): the WOTS+C public key of leaf x, in a frame of its own (the secrets' context).
+static LS_NOINLINE void kg_leaf(ls_dev_t *d, uint32_t x, uint8_t v[LS_N]) {
+    secret_ctx_t sc;
+    set_phase(d, LS_PH_KG_LEAVES);
+    secret_ctx_init(&sc, d, x, LS_PH_KG_LEAVES);
+#if LS_HASH_FAST
+    ls_wots_pk_from_secret_v(v, d->pk, x, wots_secret_v, &sc);
+#else
+    ls_wots_pk_from_secret(v, d->pk, x, wots_secret, &sc);
+#endif
+    wipe(&sc, sizeof(sc));
+}
 
+static LS_NOINLINE int keygen_tree_step(ls_dev_t *d, uint32_t budget);
+
+// One slice of key generation: of the tree (phase B) or, once it is complete, of the re-check
+// (phase V). The two are separate frames, so neither sits on top of the other.
+static LS_NOINLINE int keygen_step(ls_dev_t *d, uint32_t budget) {
     if (d->op != LS_DEV_OP_KEYGEN) {
         return LS_DEV_ERR_SEQUENCE;
     }
     d->mark = g_ls_permutations;
-    if (kg->next_rank >= LS_DEV_KEPT) {
+    if (d->u.kg.next_rank >= LS_DEV_KEPT) {
         return keygen_recheck_step(d, budget);
     }
+    return keygen_tree_step(d, budget);
+}
+
+static LS_NOINLINE int keygen_tree_step(ls_dev_t *d, uint32_t budget) {
+    ls_dev_keygen_t *kg = &d->u.kg;
+    walk_t           w;
+    uint8_t          v[LS_N];
+    uint32_t         used = 0;
+    bool             done = false, overflow = false;
+
     w.stack = kg->stack;
     w.depth = &kg->depth;
+    w.cap = (uint8_t) (sizeof(kg->stack) / sizeof(kg->stack[0]));  // 24
     w.ph_node = LS_PH_KG_NODES;
     w.ph_surrogate = LS_PH_KG_SURROGATES;
     w.store = true;
     w.check = false;
+#if LS_HASH_FAST
+    walk_hash_t wh;
+    walk_hash_init(&wh, d);
+    w.h = &wh;
+#endif
 
     while (!done) {
         uint32_t     r = kg->next_rank;
@@ -813,27 +970,27 @@ static LS_NOINLINE int keygen_step(ls_dev_t *d, uint32_t budget) {
         bool         last = (r + 1 == LS_DEV_KEPT);
         uint32_t     top = last ? LS_H : bit_length(x ^ kept_at(r + 1));
         uint32_t     cost = LEAF_PERMS + climb_cost(kg, x, top, last);
-        secret_ctx_t sc;
         // ref: keygen. A slice ends before the leaf that would pass the budget.
         if (used != 0 && used + cost > budget) {
             break;
         }
-        // leaf(x): the WOTS+C public key of leaf x.
-        set_phase(d, LS_PH_KG_LEAVES);
-        secret_ctx_init(&sc, d, x, LS_PH_KG_LEAVES);
-#if LS_HASH_FAST
-        ls_wots_pk_from_secret_v(v, d->pk, x, wots_secret_v, &sc);
-#else
-        ls_wots_pk_from_secret(v, d->pk, x, wots_secret, &sc);
-#endif
-        wipe(&sc, sizeof(sc));
+        kg_leaf(d, x, v);
         wb_put(d, 0, LS_OFF_LEAF + LS_N * r, v);
-        climb(d, &w, x, top, last, v);
+        if (!climb(d, &w, x, top, last, v)) {
+            overflow = true;  // the kept table read back from flash does not walk in 24 entries
+            break;
+        }
         used += cost;
         kg->next_rank = (uint16_t) (r + 1);
         done = last;
     }
+#if LS_HASH_FAST
+    wipe(&wh, sizeof(wh));
+#endif
     account(d);
+    if (overflow) {
+        return keygen_fail(d);  // no checkpoint, no key
+    }
     kg->slices++;
     kg->last_slice_perms = used;
 
@@ -1085,6 +1242,14 @@ static LS_NOINLINE int sign_begin(ls_dev_t *d, const uint8_t msg[LS_MSG_BYTES], 
     ls_prf_msg(sg->r, d->sk_prf, opt_rand, msg);
     account(d);
     wipe(opt_rand, sizeof(opt_rand));
+#if LS_DEV_KEPT_FILTER
+    // The grind's filter, from the kept table (2,048 reads, no hash). It lives in the signing
+    // state and is wiped with it: it is a function of the kept set, which is secret.
+    for (uint32_t r = 0; r < LS_DEV_KEPT; r++) {
+        uint32_t b = kept_at(r) >> LS_DEV_KFILTER_SHIFT;
+        sg->kfilter[b >> 3] = (uint8_t) (sg->kfilter[b >> 3] | (1u << (b & 7u)));
+    }
+#endif
     sg->stage = LS_SG_GRIND;
     d->op = LS_DEV_OP_SIGN;
     return LS_DEV_MORE;
@@ -1102,7 +1267,9 @@ static void increment_r(uint8_t r[LS_N]) {
 #endif
 
 // Step 3: attempts until a leaf is accepted or the budget is spent. True when accepted.
-static bool grind(ls_dev_t *d, uint32_t budget, uint32_t *spent, int *error) {
+// (Not inlined, like the other stages below: each stage's states then live in its own frame, and
+// the deepest chain of an entry point stays well inside ls_stack_scrub's 3,072 bytes.)
+static LS_NOINLINE bool grind(ls_dev_t *d, uint32_t budget, uint32_t *spent, int *error) {
     ls_dev_sign_t *sg = &d->u.sg;
     uint8_t        digest[LS_DIGEST_BYTES];
 #if LS_HASH_FAST
@@ -1127,7 +1294,17 @@ static bool grind(ls_dev_t *d, uint32_t budget, uint32_t *spent, int *error) {
 #endif
         sg->attempts++;
         (*spent)++;
+#if LS_DEV_KEPT_FILTER
+        // No kept leaf among the 1,024 around idx: not kept, without reading the table. A set bit
+        // decides nothing: the table lookup does.
+        if (((uint32_t) sg->kfilter[idx >> (LS_DEV_KFILTER_SHIFT + 3u)] >> ((idx >> LS_DEV_KFILTER_SHIFT) & 7u)) & 1u) {
+            rank = kept_rank(idx);
+        } else {
+            rank = LS_DEV_KEPT;
+        }
+#else
         rank = kept_rank(idx);
+#endif
         if (rank < LS_DEV_KEPT) {
             bool accept;
             sg->kept_hits++;
@@ -1190,23 +1367,39 @@ static bool grind(ls_dev_t *d, uint32_t budget, uint32_t *spent, int *error) {
 
 // Step 8: the 24 path nodes. Levels >= 12 from the level cache; below, val() of SPEC 3.3 over
 // the kept leaves of the node's range, from the leaf cache and surrogates.
-static void path_node(ls_dev_t *d, uint32_t z, uint32_t j, uint8_t out[LS_N]) {
+// False if the walk's stack would overflow (a damaged kept table, see climb): `out` is not a node.
+static bool path_node(ls_dev_t *d, uint32_t z, uint32_t j, uint8_t out[LS_N]
+#if LS_HASH_FAST
+                      , walk_hash_t *wh
+#endif
+                      ) {
     ls_dev_node_t stack[LS_DEV_CACHE_LEVEL];
     uint8_t       depth = 0;
     walk_t        w;
     uint32_t      lo, hi, x;
     if (z >= LS_DEV_CACHE_LEVEL) {
         ls_store_read(level_off(z, j), out, LS_N);
-        return;
+        return true;
     }
     lo = kept_lower_bound(j << z);
     hi = kept_lower_bound((j + 1) << z);
     if (lo == hi) {
+#if LS_HASH_FAST
+        ls_val_t sv;
+        surrogate_v(wh, z, j, &sv);
+        ls_val_to_bytes(out, &sv);
+#else
         surrogate_value(d, z, j, out);
-        return;
+#endif
+        return true;
     }
+#if LS_HASH_FAST
+    w.h = wh;
+#endif
+    w.check = false;
     w.stack = stack;
     w.depth = &depth;
+    w.cap = (uint8_t) (sizeof(stack) / sizeof(stack[0]));  // 12
     w.ph_node = LS_PH_PATH;
     w.ph_surrogate = LS_PH_PATH;
     w.store = false;
@@ -1215,15 +1408,52 @@ static void path_node(ls_dev_t *d, uint32_t z, uint32_t j, uint8_t out[LS_N]) {
         bool     last = (r + 1 == hi);
         uint32_t next = last ? 0 : kept_at(r + 1);
         ls_store_read(LS_OFF_LEAF + LS_N * r, out, LS_N);
-        climb(d, &w, x, last ? z : bit_length(x ^ next), last, out);
+        if (!climb(d, &w, x, last ? z : bit_length(x ^ next), last, out)) {
+            return false;
+        }
         x = next;
     }
+    return true;
 }
 
 // Steps 7 (chains), 8 (path) and 9 (the fault checks of SPEC 4.4).
-static int finish(ls_dev_t *d) {
+// The chains of step 7 and check 1, in a frame of their own (the secrets' context).
+static LS_NOINLINE bool finish_wots(ls_dev_t *d) {
     ls_dev_sign_t *sg = &d->u.sg;
     secret_ctx_t   sc;
+    bool           ok;
+    set_phase(d, LS_PH_WOTS_CHAINS);
+    secret_ctx_init(&sc, d, sg->idx, LS_PH_WOTS_SECRETS);
+    ok = ls_wots_sign_digits(sg->sig + LS_SIG_OFF_WOTS, d->pk, sg->idx, sg->digits, wots_secret, &sc);
+    wipe(&sc, sizeof(sc));
+    return ok;
+}
+
+// Step 8, in a frame of its own (the walk's prepared states). False if a path node's walk did
+// not fit its stack (a damaged kept table): the signature must not go on.
+static LS_NOINLINE bool finish_path(ls_dev_t *d) {
+    ls_dev_sign_t *sg = &d->u.sg;
+    bool           ok = true;
+    set_phase(d, LS_PH_PATH);
+#if LS_HASH_FAST
+    {
+        walk_hash_t wh;
+        walk_hash_init(&wh, d);
+        for (uint32_t z = 0; ok && z < LS_H; z++) {
+            ok = path_node(d, z, (sg->idx >> z) ^ 1u, sg->sig + LS_SIG_OFF_PATH + LS_N * z, &wh);
+        }
+        wipe(&wh, sizeof(wh));
+    }
+#else
+    for (uint32_t z = 0; ok && z < LS_H; z++) {
+        ok = path_node(d, z, (sg->idx >> z) ^ 1u, sg->sig + LS_SIG_OFF_PATH + LS_N * z);
+    }
+#endif
+    return ok;
+}
+
+static LS_NOINLINE int finish(ls_dev_t *d) {
+    ls_dev_sign_t *sg = &d->u.sg;
     uint8_t        digest[LS_DIGEST_BYTES];
     uint16_t       leaves[LS_K];
     uint32_t       idx;
@@ -1235,16 +1465,12 @@ static int finish(ls_dev_t *d) {
     put_be32(sg->sig + LS_SIG_OFF_COUNTER, sg->counter);
     // The chains; check 1: the steps walked must sum to T and each be at most 3 (the core
     // counts them while walking and zeroes its output otherwise).
-    set_phase(d, LS_PH_WOTS_CHAINS);
-    secret_ctx_init(&sc, d, sg->idx, LS_PH_WOTS_SECRETS);
-    ok = ls_wots_sign_digits(sg->sig + LS_SIG_OFF_WOTS, d->pk, sg->idx, sg->digits, wots_secret, &sc);
-    wipe(&sc, sizeof(sc));
+    ok = finish_wots(d);
     if (!ok) {
         return LS_DEV_ERR_FAULT;
     }
-    set_phase(d, LS_PH_PATH);
-    for (uint32_t z = 0; z < LS_H; z++) {
-        path_node(d, z, (sg->idx >> z) ^ 1u, sg->sig + LS_SIG_OFF_PATH + LS_N * z);
+    if (!finish_path(d)) {
+        return LS_DEV_ERR_FAULT;  // the kept table in flash is damaged: nothing is released
     }
     // Check 2: the digest again, from the R in the signature buffer; the leaf must be the one
     // used, be kept, and be marked used in the STORED state.
@@ -1287,6 +1513,34 @@ int ls_dev_sign_begin(ls_dev_t *d, const uint8_t msg[LS_MSG_BYTES], const uint8_
     return result;
 }
 
+// Step 6, one tree, in a frame of its own (the secrets' context).
+static LS_NOINLINE void fors_tree(ls_dev_t *d) {
+    ls_dev_sign_t *sg = &d->u.sg;
+    secret_ctx_t   sc;
+    secret_ctx_init(&sc, d, sg->idx, LS_PH_FORS);
+#if LS_HASH_FAST
+    ls_fors_sign_tree_v(sg->sig + LS_SIG_OFF_FORS + LS_FORS_OPENING_BYTES * sg->tree, sg->roots[sg->tree],
+                        d->pk, sg->idx, sg->tree, sg->fors_leaves[sg->tree], fors_secret_v, &sc);
+#else
+    ls_fors_sign_tree(sg->sig + LS_SIG_OFF_FORS + LS_FORS_OPENING_BYTES * sg->tree, sg->roots[sg->tree], d->pk,
+                      sg->idx, sg->tree, sg->fors_leaves[sg->tree], fors_secret, &sc);
+#endif
+    wipe(&sc, sizeof(sc));
+}
+
+// The FORS public key T_k over the 17 roots, handed to the counter search.
+static LS_NOINLINE void fors_pk_to_search(ls_dev_t *d) {
+    ls_dev_sign_t *sg = &d->u.sg;
+    ls_fors_pk_t   p;
+    uint8_t        fors_pk[LS_N];
+    ls_fors_pk_begin(&p, d->pk, sg->idx);
+    for (uint32_t c = 0; c < LS_K; c++) {
+        ls_fors_pk_add_root(&p, sg->roots[c]);
+    }
+    ls_fors_pk_end(&p, fors_pk);
+    ls_wots_search_init(&sg->search, d->pk, sg->idx, fors_pk);
+}
+
 static LS_NOINLINE int sign_step(ls_dev_t *d, uint32_t budget) {
     ls_dev_sign_t *sg = &d->u.sg;
     uint32_t       spent = 0;
@@ -1319,36 +1573,18 @@ static LS_NOINLINE int sign_step(ls_dev_t *d, uint32_t budget) {
 
     if (sg->stage == LS_SG_FORS) {
         // Step 6: one tree per unit.
-        secret_ctx_t sc;
         set_phase(d, LS_PH_FORS);
         while (sg->tree < LS_K) {
             if (spent != 0 && spent + TREE_PERMS > budget) {
                 account(d);
                 return LS_DEV_MORE;
             }
-            secret_ctx_init(&sc, d, sg->idx, LS_PH_FORS);
-#if LS_HASH_FAST
-            ls_fors_sign_tree_v(sg->sig + LS_SIG_OFF_FORS + LS_FORS_OPENING_BYTES * sg->tree, sg->roots[sg->tree],
-                                d->pk, sg->idx, sg->tree, sg->fors_leaves[sg->tree], fors_secret_v, &sc);
-#else
-            ls_fors_sign_tree(sg->sig + LS_SIG_OFF_FORS + LS_FORS_OPENING_BYTES * sg->tree, sg->roots[sg->tree], d->pk,
-                              sg->idx, sg->tree, sg->fors_leaves[sg->tree], fors_secret, &sc);
-#endif
-            wipe(&sc, sizeof(sc));
+            fors_tree(d);
             spent += TREE_PERMS;
             sg->tree++;
         }
-        {
-            ls_fors_pk_t p;
-            uint8_t      fors_pk[LS_N];
-            ls_fors_pk_begin(&p, d->pk, sg->idx);
-            for (uint32_t c = 0; c < LS_K; c++) {
-                ls_fors_pk_add_root(&p, sg->roots[c]);
-            }
-            ls_fors_pk_end(&p, fors_pk);
-            spent += LS_PERMS_FORS_PK;
-            ls_wots_search_init(&sg->search, d->pk, sg->idx, fors_pk);
-        }
+        fors_pk_to_search(d);
+        spent += LS_PERMS_FORS_PK;
         sg->stage = LS_SG_SEARCH;
     }
 

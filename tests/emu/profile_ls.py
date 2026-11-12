@@ -52,7 +52,8 @@ ENTRY_KIND = {"ls_th16": "F", "ls_th_f": "F", "ls_fast_th16": "F", "ls_th32": "H
               "fors_secret": "PRF", "wots_secret": "PRF", "ls_prf_out": "PRF", "ls_prf": "PRF", "ls_prf_vals": "PRF",
               "fors_secret_v": "PRF", "wots_secret_v": "PRF", "ls_tl_begin": "T", "ls_tl_add": "T", "ls_tl_end": "T",
               "ls_keccak_update": "T", "ls_th_begin": "T", "ls_th_end": "T"}
-PERM_SYMS = {"keccakf1600_asm", "keccakf1600_v2_asm", "keccakf1600_v2_from_asm"}
+PERM_SYMS = {"keccakf1600_asm", "keccakf1600_v2_asm", "keccakf1600_v2_from_asm",
+             "keccakf1600_v3a_from_asm", "keccakf1600_v3b_from_asm"}  # v3: the loop's function (KECCAK_PERM 3, 4)
 # (file, function) -> kind; a file's default under (file, None).
 CLASS = {
     ("keccak.c", "unzip"): "interleave", ("keccak.c", "zip"): "interleave", ("keccak.c", None): "glue",
@@ -67,6 +68,7 @@ CLASS = {
     ("shim.c", None): "mem",
     ("ls_fors.c", "fors_node_adrs"): "adrs",
     ("keccak_v2_thumb2.S", None): "glue",
+    ("keccak_v3_thumb2.S", None): "interleave",  # outside the loop's function: the state conversions, the wrappers
 }
 # The mean signature at s = 1,023 (SPEC 5.2; run_ls.LAW_MEAN), by the rows reported here.
 MEAN_ROWS = {"grind": 16367, "counter search": 9758, "FORS leaves (F)": 17 * 1024, "FORS nodes (H)": 17 * 1023,

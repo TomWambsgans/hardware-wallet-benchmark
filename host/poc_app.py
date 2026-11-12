@@ -21,12 +21,59 @@ SLICE = 11_600
 SW_NO_KEY, SW_EXHAUSTED, SW_STATE, SW_FAULT, SW_CEILING, SW_SEQUENCE, SW_NOT_TEST_MODE, SW_LAST_EPOCH = \
     0x6985, 0xB001, 0xB002, 0xB003, 0xB004, 0xB005, 0xB006, 0xB007
 SW_WRONG_LENGTH, SW_WRONG_P1P2 = 0x6700, 0x6A86
+SW_OVER_CAP = 0xB008   # a step budget or a BENCH count above the app's cap: refused before any work
+
+# The app's caps on ONE APDU (ledger-app/src/main.c; safety review of 2026-11-11). The longest APDU
+# that ever computed on a device took 64 s (M1, 2026-11-11); an app fault or an unexpected reset
+# may wipe the device (SAFETY.md). The firmware refuses anything above these with B008; this
+# module refuses to SEND it (ValueError), so that a typing mistake never reaches the device.
+STEP_BUDGET_MAX = 250_000            # permutations of one KEYGEN / SIGN step (test build), second version
+STEP_BUDGET_MAX_V3 = 166_000         # the same in a build whose signer runs v3 (KECCAK_PERM 3, 4)
+BENCH_MAX_US, BENCH_MAX_COUNT = 45_000_000, 250_000
+BENCH_MAX_WRITES, BENCH_MAX_WRITES_16K = 64, 8   # BENCH 4: P2 = 0, 1 / P2 = 2
+# Units that run the signer's permutation; with KECCAK_PERM 3 or 4 priced at 3/2 (main.c PERM_COST).
+_BENCH_UNIT_US = {0: 163, 32: 163, 15: 165, 16: 165, 2: 180, 9: 180, 12: 535, 17: 495,
+                  19: 3071 * 215, 20: 264 * 215}   # every other mode: 215 (one hash)
+# Units that do not depend on the build's permutation.
+_BENCH_FIXED_US = {5: 1210, 6: 163, 7: 163, 33: 245, 35: 25}
+
+
+def is_refusal(e: BaseException) -> bool:
+    """True only for the app's answer "this build has no such mode / P2" (status word 6A86): the one
+    exception a measurement row may record as "refused" and go on after. Everything else (a
+    timeout, a USB / HID / socket error, any other status word, B008 included: the host never sends
+    a count above the cap it computes, so B008 means the host's and the app's caps disagree) is an
+    abnormal sign and must stop the session (device-safety review of 2026-11-12, change 1)."""
+    return getattr(e, "sw", None) == SW_WRONG_P1P2
+
+
+def step_budget_max(keccak_perm: int = 2) -> int:
+    return STEP_BUDGET_MAX_V3 if keccak_perm >= 3 else STEP_BUDGET_MAX
+
+
+def bench_count_max(mode: int, p2: int = 0, keccak_perm: int = 2) -> int:
+    """The largest BENCH count the app accepts for a mode: the same table as main.c's
+    bench_count_max (tests/emu/speculos_caps.sh checks the two against each other). keccak_perm:
+    the build's KECCAK_PERM (BENCH 34 of a test build; PocApp.detect_perm)."""
+    if mode == 4:
+        return BENCH_MAX_WRITES_16K if p2 == 2 else BENCH_MAX_WRITES
+    if mode in _BENCH_FIXED_US:
+        us = _BENCH_FIXED_US[mode]
+    else:
+        us = _BENCH_UNIT_US.get(mode, 215)
+        if keccak_perm >= 3:
+            us = (us * 3 + 1) // 2
+    return min(BENCH_MAX_COUNT, BENCH_MAX_US // us)
+
+
 FLAG_TEST_MODE, FLAG_NEVER_REUSE, FLAG_STATE_OK, FLAG_KEYGEN_RUNS, FLAG_SIGN_RUNS, FLAG_SIG_READY, FLAG_OTHER_MODE, \
     FLAG_BAD_HEADER = 1, 2, 4, 8, 16, 32, 64, 128
 BENCH_PERM, BENCH_F, BENCH_CHAIN, BENCH_H, BENCH_NVM, BENCH_OS_KECCAK = range(6)
 # Modes 6 to 17 (ledger-app/src/bench_fast.c); P2 = 1 selects the generic path where there are two.
 BENCH_PERM_BASE, BENCH_PERM_V2, BENCH_PRF, BENCH_PRF2, BENCH_ENC, BENCH_HMSG, BENCH_CHAIN3, BENCH_GRIND, \
     BENCH_COUNTER, BENCH_F_CTX, BENCH_H_CTX, BENCH_CHAIN3_CTX = range(6, 18)
+# 18: PRF8 on a prepared state; 19 / 20: FORS trees / WOTS+C public keys with the secrets of layout P2 + 1
+BENCH_PRF8, BENCH_FORS_TREE, BENCH_WOTS_PK = 18, 19, 20
 NVM_SIZES = (1, 512, 16384)  # BENCH_NVM, P2 = 0, 1, 2
 
 # GET_STATS in test mode: the reference's phase names, in the firmware's order.
@@ -40,8 +87,18 @@ def be(b: bytes) -> int:
     return int.from_bytes(b, "big")
 
 
+# How long the host waits for ONE answer before it raises TimeoutError (and the session stops).
+# 60 s (device-safety review of 2026-11-12, change 6; it was 600 s): above the app's caps, which
+# bound one APDU to about 45 s at the priced unit costs (and the session stops in M0 if v3a is
+# slower than the 245 us those caps assume), and below the 64 s that one APDU has computed once on
+# this device (2026-11-11), the only length proven not to hurt it. An answer later than that is
+# the "first abnormal sign" of DEVICE-SESSION.md, not something to wait ten minutes for. The
+# slices of M3 / M4 take 2 to 3 s, M0's rows under 1 s, M1's longest probe 32 s at M0's rate.
+APDU_TIMEOUT_S = 60.0
+
+
 class PocApp:
-    def __init__(self, transport, timeout_s: float = 600.0):
+    def __init__(self, transport, timeout_s: float = APDU_TIMEOUT_S):
         self.t, self.timeout_s = transport, timeout_s
 
     def apdu(self, ins: int, p1: int = 0, p2: int = 0, data: bytes = b"") -> bytes:
@@ -98,9 +155,38 @@ class PocApp:
             out["tagless_skips"] = be(b[at + 8:at + 12])
         return out
 
+    # The build's KECCAK_PERM, which sets the caps (main.c PERM_COST). 2 until detect_perm() has
+    # asked: an assumption that is never above the truth for a 0.2.1 build (no v3) and that a v3
+    # build refuses with B008 where it is too high, before any work.
+    keccak_perm = 2
+
+    def detect_perm(self) -> int:
+        """Test build: BENCH 34 (no computation) answers the build's switches, byte 0 KECCAK_PERM.
+        A build without mode 34 (0.2.1, device-mode builds) answers 6A86: the caps of 2."""
+        try:
+            resp, _ = self.timed(INS_BENCH, 34, 0, (0).to_bytes(4, "big"))
+            self.keccak_perm = resp[0]
+        except Exception as e:  # noqa: BLE001 - only a refusal of the mode is expected here
+            if not is_refusal(e):
+                raise
+            self.keccak_perm = 2
+        return self.keccak_perm
+
     def bench(self, mode: int, count: int, p2: int = 0):
-        """Returns (response, seconds)."""
+        """Returns (response, seconds). A count above the app's cap is not sent."""
+        cap = bench_count_max(mode, p2, self.keccak_perm)
+        if count > cap:
+            raise ValueError(f"BENCH mode {mode} P2 {p2}: count {count:,} is above the app's cap of "
+                             f"{cap:,} (one APDU must stay under about 45 s; not sent)")
         return self.timed(INS_BENCH, mode, p2, count.to_bytes(4, "big"))
+
+    def _budget_data(self, budget: int | None) -> bytes:
+        if budget is None:
+            return b""
+        cap = step_budget_max(self.keccak_perm)
+        if budget > cap:
+            raise ValueError(f"step budget {budget:,} is above the app's cap of {cap:,} permutations (not sent)")
+        return budget.to_bytes(4, "big")
 
     # ---- key generation ----
 
@@ -120,7 +206,7 @@ class PocApp:
         return self._keygen_status(b, dt)
 
     def keygen_step(self, budget: int | None = None) -> dict:
-        b, dt = self.timed(INS_KEYGEN, 1, 0, b"" if budget is None else budget.to_bytes(4, "big"))
+        b, dt = self.timed(INS_KEYGEN, 1, 0, self._budget_data(budget))
         return self._keygen_status(b, dt)
 
     def keygen_status(self) -> dict:
@@ -142,9 +228,9 @@ class PocApp:
         (seconds; in test mode also the stage after the step and its permutations)."""
         assert len(msg) == 32 and (rnd_seed is None or len(rnd_seed) == 32)
         apdus = []
+        bdata = self._budget_data(budget)   # before anything is sent
         b, dt = self.timed(INS_SIGN, 0, 0, msg + (rnd_seed or b""))
         apdus.append(self._sign_status("begin", b, dt))
-        bdata = b"" if budget is None else budget.to_bytes(4, "big")
         while b[0] == 1:
             b, dt = self.timed(INS_SIGN, 1, 0, bdata)
             apdus.append(self._sign_status("step", b, dt))

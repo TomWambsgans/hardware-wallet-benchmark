@@ -57,7 +57,7 @@ BINDS=(-b "$SRC:/work")
 [ "$SRC" = "$ROOT" ] || BINDS+=(-b "$SDK_DIR:/work/.sdk")
 # The signer's build switches (ledger-app/Makefile), if set by the caller.
 SWITCHES=()
-for v in LS_TEST_MODE LS_NEVER_REUSE LS_DEV_LAYOUT LS_HASH_FAST KECCAK_PERM; do
+for v in LS_TEST_MODE LS_NEVER_REUSE LS_DEV_LAYOUT LS_HASH_FAST KECCAK_PERM LS_DEV_KEPT_FILTER; do
     [ -z "${!v:-}" ] || SWITCHES+=(-e "$v=${!v}")
 done
 "$ROOT/scripts/in-rootfs.sh" "$ENVDIR/builder" "${BINDS[@]}" -w /work/ledger-app \

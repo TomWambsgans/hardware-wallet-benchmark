@@ -1,0 +1,33 @@
+# Approved binaries of the leanSPHINCS PoC app: the ONLY files scripts/load.sh (and
+# leanvm-pow/ledger/load.sh) will send to a device. One "<sha256>  <file name>" per line.
+#
+# A file is loaded only if its SHA-256 is BOTH in dist/SHA256SUMS (what scripts/build-dist.sh
+# just built) AND in this list (what was reviewed), under its own name. Everything else is
+# refused: a deny-list cannot refuse a bad build it has never seen (safety review of 2026-11-11,
+# finding F7).
+#
+# These eight are the builds of 2026-11-11 19:07 CET, app version 0.2.1: the source that the
+# independent device-safety review judged "safe after these specific changes", with those changes
+# (notes/ledger-poc/safety-review.md, safety-fixes.md). They have NOT run on a device.
+# Add a line only after a new build has been through the same review and re-verification.
+#
+# Not approved, never to be loaded: the builds of 15:28 (BENCH mode 48: withdrawn after the device
+# wiped itself) and the builds of 17:55 (version 0.2.0: reviewed, but without the caps on the step
+# budget and the BENCH count and without the walk-stack check). SAFETY.md lists their hashes.
+8892423cd5cbd3e2589300a541bfcc8f752407505e79655fde060efe1b1adef1  leansphincs-poc-device.apdu
+db54e5178f85d38c810b42003e190599bb1a7a281194fc78edf8ea7575221bd0  leansphincs-poc-device.elf
+aa81f85615997ce2a678bb83c4c349a04261e5791a0db910558c8157ee47d4ab  leansphincs-poc-test.apdu
+a418391c83bd85880055618966f18ddab0e7f452c270319ed936f0204ccf1d6e  leansphincs-poc-test.elf
+334d33ad3bda1a85bff40cb40c3eade79a2cfd96533b9bbece77fc5d494da4b4  leansphincs-poc-device-layout3.apdu
+1645c22587160f5ce2791050f10999935aa0d11ec4a65c91a7e07ceb3a5147f7  leansphincs-poc-device-layout3.elf
+0b2440e2b13b9d5553502f2f4a720233060f9effd01bd6320a70b7f790622d1e  leansphincs-poc-test-layout3.apdu
+f515acd16acdf30122fbc1bac8262519c41d77b5039c0369d51ec4226096a8bd  leansphincs-poc-test-layout3.elf
+# App 0.2.2 (builds of 2026-11-12, data/phase3/combined/tree): the two layout-3 TEST builds of the device
+# session (DEVICE-SESSION.md), approved by the independent device-safety review of 2026-11-12
+# (notes/ledger-poc/safety-review-combined.md, "SAFE AFTER these specific changes"), moved here from
+# APPROVED-PENDING-REVIEW after the host-side changes were made and re-verified
+# (notes/ledger-poc/session-scripts-fix.md). They have NOT run on a device.
+2114076df51995c4e3087aae11b1f73fdae8f67c78bc13e03d9781655ee816c9  leansphincs-poc-test-layout3-v3a.apdu
+44f5e483f3fbb9e94c0b520818109d98dc7ff43b2d62f18614e0021c32c8a69a  leansphincs-poc-test-layout3-v3a.elf
+b207386b5e34a17418ac85a923fd2776f82ed979bc65943ee187db2b95723899  leansphincs-poc-test-layout3.apdu
+6f9c3ba509caa3b7806ed9d9aa458b1ef0dec998dd29c735c814438f39447ea9  leansphincs-poc-test-layout3.elf

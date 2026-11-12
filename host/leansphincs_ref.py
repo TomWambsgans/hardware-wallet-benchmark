@@ -30,6 +30,52 @@ import struct
 import sys
 from fractions import Fraction
 
+_RC = [0x0000000000000001, 0x0000000000008082, 0x800000000000808A, 0x8000000080008000,
+       0x000000000000808B, 0x0000000080000001, 0x8000000080008081, 0x8000000000008009,
+       0x000000000000008A, 0x0000000000000088, 0x0000000080008009, 0x000000008000000A,
+       0x000000008000808B, 0x800000000000008B, 0x8000000000008089, 0x8000000000008003,
+       0x8000000000008002, 0x8000000000000080, 0x000000000000800A, 0x800000008000000A,
+       0x8000000080008081, 0x8000000000008080, 0x0000000080000001, 0x8000000080008008]
+_RHO = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14]
+_M64 = (1 << 64) - 1
+RATE = 136                  # Keccak[c = 512]: Keccak-256's sponge
+
+
+def _f(a):
+    """Keccak-f[1600] on 25 lanes (pure Python; the definition every other path is checked against)."""
+    for rc in _RC:
+        c = [a[x] ^ a[x + 5] ^ a[x + 10] ^ a[x + 15] ^ a[x + 20] for x in range(5)]
+        d = [c[(x - 1) % 5] ^ (((c[(x + 1) % 5] << 1) | (c[(x + 1) % 5] >> 63)) & _M64) for x in range(5)]
+        a = [a[i] ^ d[i % 5] for i in range(25)]
+        b = [0] * 25
+        for x in range(5):
+            for y in range(5):
+                r = _RHO[x + 5 * y]
+                v = a[x + 5 * y]
+                b[y + 5 * ((2 * x + 3 * y) % 5)] = ((v << r) | (v >> (64 - r))) & _M64 if r else v
+        a = [b[i] ^ ((~b[(i % 5 + 1) % 5 + 5 * (i // 5)]) & b[(i % 5 + 2) % 5 + 5 * (i // 5)]) for i in range(25)]
+        a[0] ^= rc
+    return a
+
+
+def _sponge_py(data: bytes, out_len: int) -> bytes:
+    """The Keccak[c = 512] sponge with Keccak's original padding (0x01 .. 0x80), rate 136 bytes:
+    absorb `data`, then squeeze `out_len` bytes (a permutation between two 136-byte output blocks).
+    out_len = 32 is Keccak-256."""
+    m = bytearray(data) + b"\x01" + bytes((-len(data) - 1) % RATE)
+    m[-1] |= 0x80
+    s = [0] * 25
+    for off in range(0, len(m), RATE):
+        for i in range(RATE // 8):
+            s[i] ^= int.from_bytes(m[off + 8 * i: off + 8 * i + 8], "little")
+        s = _f(s)
+    out = b"".join(x.to_bytes(8, "little") for x in s[:RATE // 8])
+    while len(out) < out_len:
+        s = _f(s)
+        out += b"".join(x.to_bytes(8, "little") for x in s[:RATE // 8])
+    return out[:out_len]
+
+
 try:
     try:
         from Crypto.Hash import keccak as _keccak
@@ -41,40 +87,35 @@ try:
     def keccak256(data: bytes) -> bytes:
         return _keccak.new(digest_bits=256, data=data).digest()
 except ImportError:  # pragma: no cover - slow fallback, same function
-    _RC = [0x0000000000000001, 0x0000000000008082, 0x800000000000808A, 0x8000000080008000,
-           0x000000000000808B, 0x0000000080000001, 0x8000000080008081, 0x8000000000008009,
-           0x000000000000008A, 0x0000000000000088, 0x0000000080008009, 0x000000008000000A,
-           0x000000008000808B, 0x800000000000008B, 0x8000000000008089, 0x8000000000008003,
-           0x8000000000008002, 0x8000000000000080, 0x000000000000800A, 0x800000008000000A,
-           0x8000000080008081, 0x8000000000008080, 0x0000000080000001, 0x8000000080008008]
-    _RHO = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14]
-    _M64 = (1 << 64) - 1
-
-    def _f(a):
-        for rc in _RC:
-            c = [a[x] ^ a[x + 5] ^ a[x + 10] ^ a[x + 15] ^ a[x + 20] for x in range(5)]
-            d = [c[(x - 1) % 5] ^ (((c[(x + 1) % 5] << 1) | (c[(x + 1) % 5] >> 63)) & _M64) for x in range(5)]
-            a = [a[i] ^ d[i % 5] for i in range(25)]
-            b = [0] * 25
-            for x in range(5):
-                for y in range(5):
-                    r = _RHO[x + 5 * y]
-                    v = a[x + 5 * y]
-                    b[y + 5 * ((2 * x + 3 * y) % 5)] = ((v << r) | (v >> (64 - r))) & _M64 if r else v
-            a = [b[i] ^ ((~b[(i % 5 + 1) % 5 + 5 * (i // 5)]) & b[(i % 5 + 2) % 5 + 5 * (i // 5)]) for i in range(25)]
-            a[0] ^= rc
-        return a
-
     def keccak256(data: bytes) -> bytes:
-        rate = 136
-        m = bytearray(data) + b"\x01" + bytes((-len(data) - 1) % rate)
-        m[-1] |= 0x80
-        s = [0] * 25
-        for off in range(0, len(m), rate):
-            for i in range(rate // 8):
-                s[i] ^= int.from_bytes(m[off + 8 * i: off + 8 * i + 8], "little")
-            s = _f(s)
-        return b"".join(x.to_bytes(8, "little") for x in s[:4])
+        return _sponge_py(data, 32)
+
+
+def _make_squeeze():
+    """keccak_squeeze(data, n): the first n bytes (n <= 136: one permutation for data < 136 bytes) of
+    the Keccak[c = 512] sponge output with the 0x01 padding, of which Keccak-256 is the first 32.
+    pycryptodome has no public entry for it: its SHAKE256 object is the same sponge (rate 136) with
+    the padding byte 0x1F kept in an attribute; with that attribute set to 0x01 it is this function.
+    That use of an internal is checked here against the pure-Python sponge, which is the fallback."""
+    try:
+        from Crypto.Hash import SHAKE256 as _shake
+
+        def fast(data: bytes, n: int) -> bytes:
+            h = _shake.new()
+            h._padding = 0x01
+            h.update(data)
+            return h.read(n)
+
+        probe = bytes(range(80))
+        if (fast(probe, 128) == _sponge_py(probe, 128) and fast(b"", 32) == keccak256(b"")
+                and fast(probe, 32) == keccak256(probe)):
+            return fast
+    except Exception:  # pragma: no cover
+        pass
+    return _sponge_py  # pragma: no cover
+
+
+keccak_squeeze = _make_squeeze()
 
 
 # ---------------------------------------------------------------------------------------------
@@ -108,12 +149,14 @@ TAG_BYTES = 8               # per kept leaf: what its one-time key signed (SPEC 
 NO_TAG = bytes(TAG_BYTES)   # an all-zero slot: no tag stored
 STATE_MAGIC = b"LSS1"       # SPEC 4.1, the state page
 EPOCH_MAX = 0xFFFFFFFF      # the last epoch: no rotation from it (SPEC 3.1)
-LAYOUT_ONE_PRF, LAYOUT_TWO_PER_PRF = 1, 2
+LAYOUT_ONE_PRF, LAYOUT_TWO_PER_PRF, LAYOUT_EIGHT_PER_PRF = 1, 2, 3
+PRF8_BYTES = 128            # layout 3: eight 16-byte secrets from one permutation (SPEC 3.4)
 DEFAULT_LAYOUT = LAYOUT_TWO_PER_PRF
 
-# Address types: leanVM hash.rs:20-30 (0..8); 9..11 are this profile's, signer only.
+# Address types: leanVM hash.rs:20-30 (0..8); 9..13 are this profile's, signer only.
 WOTS_HASH, WOTS_PK, TREE, FORS_TREE, FORS_ROOTS, WOTS_PRF, FORS_PRF, WOTS_ENC, PRUNED_NODE = range(9)
 KEPT_SET, WOTS_PRF2, FORS_PRF2 = 9, 10, 11
+WOTS_PRF8, FORS_PRF8 = 12, 13   # layout 3 (SPEC 3.4)
 
 PHASES = ("keygen_seed", "keygen_kept", "keygen_leaves", "keygen_nodes", "keygen_surrogates",
           "prf_msg", "grind", "fors", "wots_counter", "wots_secrets", "wots_chains", "path",
@@ -130,6 +173,12 @@ class KeccakCounter:
     def h(self, data: bytes) -> bytes:
         self.counts[self.phase] += len(data) // 136 + 1
         return keccak256(data)
+
+    def squeeze(self, data: bytes, n: int) -> bytes:
+        """The first n <= 136 bytes of the sponge output (PRF8, SPEC 2.2): the same permutations."""
+        assert n <= RATE
+        self.counts[self.phase] += len(data) // 136 + 1
+        return keccak_squeeze(data, n)
 
     def reset(self):
         self.counts = {p: 0 for p in PHASES}
@@ -156,7 +205,7 @@ class Key:
     """The device's key: seed, epoch, layout, the derived values, the kept table and the flash cache."""
 
     def __init__(self, seed: bytes, epoch: int, layout: int = DEFAULT_LAYOUT, kept_override=None):
-        assert len(seed) == 32 and 0 <= epoch < 1 << 32 and layout in (1, 2)
+        assert len(seed) == 32 and 0 <= epoch < 1 << 32 and layout in (1, 2, 3)
         self.seed, self.epoch, self.layout = seed, epoch, layout
         KC.phase = "keygen_seed"
         self.enc = encode_params(layout, epoch)
@@ -177,6 +226,11 @@ class Key:
     def prf2(self, a: bytes) -> bytes:
         """The same input, the whole 32-byte output (two values)."""
         return KC.h(self.pk_seed + a + self.sk_seed)
+
+    def prf8(self, a: bytes) -> bytes:
+        """PRF8 (SPEC 2.2, layout 3): the same 80-byte input, the first 128 bytes of the sponge's
+        output block (one permutation; Keccak-256 of the input is its first 32 bytes)."""
+        return KC.squeeze(self.pk_seed + a + self.sk_seed, PRF8_BYTES)
 
     def pk_bytes(self) -> bytes:
         return self.pk_seed + self.root
@@ -226,6 +280,11 @@ def wots_secrets(key: Key, leaf: int) -> list:
     if key.layout == LAYOUT_ONE_PRF:  # wots.rs:47-51
         return [key.prf(adrs(WOTS_PRF, leaf, i)) for i in range(V)]
     out = []
+    if key.layout == LAYOUT_EIGHT_PER_PRF:  # SPEC 3.4, layout 3
+        for g in range(V // 8):
+            o = key.prf8(adrs(WOTS_PRF8, leaf, g))
+            out += [o[N * i:N * i + N] for i in range(8)]
+        return out
     for j in range(V // 2):
         o = key.prf2(adrs(WOTS_PRF2, leaf, j))
         out += [o[:N], o[N:]]
@@ -421,6 +480,11 @@ def fors_tree_secrets(key: Key, idx: int, c: int) -> list:
     if key.layout == LAYOUT_ONE_PRF:  # fors.rs:40-44
         return [key.prf(adrs(FORS_PRF, idx, 0, (c << A) + s)) for s in range(1 << A)]
     out = []
+    if key.layout == LAYOUT_EIGHT_PER_PRF:  # SPEC 3.4, layout 3
+        for g in range(1 << (A - 3)):
+            o = key.prf8(adrs(FORS_PRF8, idx, 0, (c << (A - 3)) + g))
+            out += [o[N * i:N * i + N] for i in range(8)]
+        return out
     for p in range(1 << (A - 1)):
         o = key.prf2(adrs(FORS_PRF2, idx, 0, (c << (A - 1)) + p))
         out += [o[:N], o[N:]]
@@ -1015,10 +1079,89 @@ def make_vectors(outdir: str):
     return out
 
 
-def check_vectors(outdir: str) -> bool:
-    with open(os.path.join(outdir, "vectors.json")) as f:
+def make_vectors_layout3(outdir: str):
+    """vectors_layout3.json: the vector seed with secret layout 3 (another enc, so another seed',
+    kept set and public key), the eight planned signatures of make_vectors at the same messages and
+    test randomness, and the refusal at the cap. Same fields as vectors.json. (The searched reuse
+    vectors of layout 2 depend on its kept set and are not repeated here.)"""
+    os.makedirs(os.path.join(outdir, "checks"), exist_ok=True)
+    key, kinfo = make_key(VEC_SEED, VEC_EPOCH, LAYOUT_EIGHT_PER_PRF)
+    kt, cb = kept_table_bytes(key), cache_bytes(key)
+    keyj = {
+        "seed": VEC_SEED.hex(), "epoch": VEC_EPOCH, "layout": key.layout, "enc": key.enc.hex(),
+        "seed_prime": key.seed_prime.hex(), "pk_seed": key.pk_seed.hex(), "sk_prf": key.sk_prf.hex(),
+        "pk_root": key.root.hex(), "public_key": key.pk_bytes().hex(),
+        "kept_blocks": key.kept_blocks, "kept_first8": key.kept[:8], "kept_last8": key.kept[-8:],
+        "kept_table_keccak": keccak256(kt).hex(), "kept_table_len": len(kt),
+        "leaf_values_keccak": keccak256(b"".join(key.leafvals)).hex(),
+        "cache_keccak": keccak256(cb).hex(), "cache_len": len(cb),
+        "cache_level_keccak": {str(z): keccak256(cb[KEPT * N + N * ((1 << (H - CACHE_LEVEL + 1)) - (1 << (H - z + 1))):
+                                                    KEPT * N + N * ((1 << (H - CACHE_LEVEL + 1)) - (1 << (H - z)))]).hex()
+                               for z in range(CACHE_LEVEL, H)},
+        "first_leaf_value": key.leafvals[0].hex(),
+        "keygen_perms": kinfo["perms"], "keygen_perms_total": kinfo["perms_total"],
+        "keygen_slices_at_11600": kinfo["slices"], "keygen_max_slice": kinfo["max_slice"],
+        "keygen_recheck_slices_at_11600": kinfo["recheck_slices"], "keygen_recheck_max_slice": kinfo["recheck_max_slice"],
+        "keygen_recheck_slice_list": kinfo["recheck_slice_list"],
+        "header_root_check": header_root_ok(key, key.root),
+    }
+    # unit vectors of PRF8: the whole 128-byte output of one WOTS and one FORS group
+    KC.phase = "other"
+    units = {
+        "prf8_wots_idx5_group3": {"adrs": adrs(WOTS_PRF8, 5, 3).hex(), "out": key.prf8(adrs(WOTS_PRF8, 5, 3)).hex()},
+        "prf8_fors_idx5_tree3_group7": {"adrs": adrs(FORS_PRF8, 5, 0, (3 << (A - 3)) + 7).hex(),
+                                        "out": key.prf8(adrs(FORS_PRF8, 5, 0, (3 << (A - 3)) + 7)).hex()},
+        "keccak_squeeze128_empty": keccak_squeeze(b"", PRF8_BYTES).hex(),
+    }
+    sigs = []
+    plan = [("s0", 0), ("s1", None), ("s2", None), ("s512", 512), ("s512_never_reuse", 512),
+            ("s1023b", 1023), ("s1022", 1022), ("s1023", None)]
+    state = tags = None
+    for i, (name, pre) in enumerate(plan):
+        if pre is not None:
+            state, tags = preload(pre), new_tags()
+        before, tb = bytes(state), tags_dict(tags)
+        tr = {}
+        rnd = vec_rnd(i)
+        nr = name.endswith("never_reuse")
+        sig = sign(key, vec_message(i), state, Rng(rnd), never_reuse=nr, trace=tr, tags=tags)
+        assert verify(key.pk_bytes(), vec_message(i), sig)
+        sigs.append({"name": name, "message": vec_message(i).hex(), "test_rnd_seed": rnd.hex(), "never_reuse": nr,
+                     "state_before": before.hex(), "state_after": bytes(state).hex(),
+                     "tags_before": tb, "tags_after": tags_dict(tags),
+                     "state_page_after": state_page(state, key.epoch, key.root).hex(),
+                     "signature": sig.hex(), "trace": tr})
+        print(f"  layout 3 {name}: attempts {tr['attempts']} counter {tr['wots_counter']} perms "
+              f"{sum(v for k, v in tr['perms'].items() if k != 'test_rng')}", file=sys.stderr)
+    refusal_state = bytes(state)
+    try:
+        sign(key, vec_message(99), state, Rng(vec_rnd(99)), tags=tags)
+        raise AssertionError("expected a refusal")
+    except Refused as e:
+        refusal = {"state": refusal_state.hex(), "state_count": popcount(bytearray(refusal_state)),
+                   "message": vec_message(99).hex(), "test_rnd_seed": vec_rnd(99).hex(), "result": "REFUSED",
+                   "reason": str(e), "state_after": bytes(state).hex()}
+    out = {"scheme": "leanSPHINCS P99r 24|fors|a10|k17|w4|T127|b11, Ledger signer profile v1 (SPEC.md), "
+                     "secret layout 3 (eight secrets per PRF call)",
+           "key": keyj, "signatures": sigs, "refused": [], "refusal": refusal, "units": units}
+    with open(os.path.join(outdir, "vectors_layout3.json"), "w") as f:
+        json.dump(out, f, indent=1)
+    with open(os.path.join(outdir, "kept_table_layout3.hex"), "w") as f:
+        f.write(kt.hex() + "\n")
+    with open(os.path.join(outdir, "checks", "verify_inputs_layout3.txt"), "w") as f:
+        for v in sigs:
+            f.write(f"{key.pk_bytes().hex()} {v['message']} {v['signature']} 1\n")
+        for at in (0, N + 5, N + K * (A + 1) * N + 2, N + K * (A + 1) * N + 4 + 7, SIG_SIZE - 1):
+            bad = bytearray(bytes.fromhex(sigs[0]["signature"]))
+            bad[at] ^= 0x04
+            f.write(f"{key.pk_bytes().hex()} {sigs[0]['message']} {bad.hex()} 0\n")
+    return out
+
+
+def check_vectors(outdir: str, name: str = "vectors.json") -> bool:
+    with open(os.path.join(outdir, name)) as f:
         want = json.load(f)
-    key, _ = make_key(bytes.fromhex(want["key"]["seed"]), want["key"]["epoch"])
+    key, _ = make_key(bytes.fromhex(want["key"]["seed"]), want["key"]["epoch"], want["key"]["layout"])
     ok = key.pk_bytes().hex() == want["key"]["public_key"]
     ok &= keccak256(cache_bytes(key)).hex() == want["key"]["cache_keccak"]
     ok &= keccak256(kept_table_bytes(key)).hex() == want["key"]["kept_table_keccak"]
@@ -1205,9 +1348,9 @@ def simulate(outdir: str, n: int = 2000):
 
 def expected_counts(layout: int = DEFAULT_LAYOUT) -> dict:
     alpha = wots_alpha()
-    fors_sec = K * ((1 << (A - 1)) if layout == 2 else (1 << A))
+    fors_sec = K * (1 << (A - {1: 0, 2: 1, 3: 3}[layout]))
     fors = fors_sec + K * (1 << A) + K * ((1 << A) - 1) + 3
-    wsec = V // 2 if layout == 2 else V
+    wsec = V // {1: 1, 2: 2, 3: 8}[layout]
     out = {"alpha": float(alpha), "alpha_exact": f"{alpha.numerator}/{alpha.denominator}",
            "wots_counter_mean": float(1 / alpha), "fors": fors, "wots_secrets": wsec,
            "wots_chains": T, "prf_msg": 1, "check": 1 + VERIFY_PERMS}
@@ -1298,6 +1441,27 @@ def selftest():
     # counter fault, needs a searched input: vectors s1023_reuse_tagged, s1023_reuse_fors_fault,
     # s1023_reuse_skip_counter, made and asserted by `vectors`, re-derived by `check`)
     assert chain_walked(key.pk_seed, 1, 2, 0, 3, bytes(N))[1] == 3 and chain_walked(key.pk_seed, 1, 2, 1, 0, bytes(N))[1] == 0
+    # layout 3 (SPEC 3.4): PRF8 is the sponge's first 128 output bytes (pure-Python definition), its
+    # first 32 bytes are Keccak-256 of the same input; the three layouts give unrelated keys; a
+    # layout-3 key generates, signs, verifies; its counts are layout 2's minus the saved PRF calls
+    probe = key.pk_seed + adrs(FORS_PRF8, 9, 0, 77) + key.sk_seed
+    assert keccak_squeeze(probe, PRF8_BYTES) == _sponge_py(probe, PRF8_BYTES) and len(probe) == 80
+    assert keccak_squeeze(probe, 32) == keccak256(probe) and _sponge_py(b"abc", 32) == keccak256(b"abc")
+    key3, info3 = make_key(VEC_SEED, 7, LAYOUT_EIGHT_PER_PRF)
+    key1 = Key(VEC_SEED, 7, LAYOUT_ONE_PRF)
+    assert len({key.seed_prime, key3.seed_prime, key1.seed_prime}) == 3 and key3.enc[15] == 3
+    assert key3.pk_seed != key.pk_seed and key3.kept != key.kept
+    KC.phase = "other"
+    assert sparse_value(key3, H, 0) == key3.root
+    s3 = fors_tree_secrets(key3, 5, 3)
+    assert len(s3) == 1 << A and len(set(s3)) == 1 << A and len(set(wots_secrets(key3, 5))) == V
+    assert s3[8 * 7 + 2] == key3.prf8(adrs(FORS_PRF8, 5, 0, (3 << (A - 3)) + 7))[32:48]
+    assert info3["perms"]["keygen_leaves"] == KEPT * (V // 8 + V * (CHAIN_LEN - 1) + 8)
+    st3, tr3 = preload(3), {}
+    sig3 = sign(key3, vec_message(5), st3, Rng(b"\x01" * 32), trace=tr3)
+    assert verify(key3.pk_bytes(), vec_message(5), sig3) and not verify(key.pk_bytes(), vec_message(5), sig3)
+    assert tr3["perms"]["fors"] == K * ((1 << (A - 3)) + (2 << A) - 1) + 3 == 36978 and tr3["perms"]["wots_secrets"] == 8
+    print(f"selftest layout 3: keygen {info3['perms_total']} perms, sign perms {tr3['perms']}, {time.time() - t:.1f} s")
     print(f"selftest tag, state page, re-check: OK, {time.time() - t:.1f} s")
     print("selftest OK")
 
@@ -1311,6 +1475,14 @@ def main(argv):
         make_vectors(out)
         with open(os.path.join(out, "expected_counts.json"), "w") as f:
             json.dump({"layout2": expected_counts(2), "layout1": expected_counts(1)}, f, indent=1)
+    elif argv[0] == "vectors3":   # layout 3: vectors_layout3.json, checks/verify_inputs_layout3.txt
+        make_vectors_layout3(argv[1])
+        with open(os.path.join(argv[1], "expected_counts_layout3.json"), "w") as f:
+            json.dump({"layout3": expected_counts(3)}, f, indent=1)
+    elif argv[0] == "check3":
+        ok = check_vectors(argv[1], "vectors_layout3.json")
+        print("layout-3 vectors", "OK" if ok else "FAILED")
+        sys.exit(0 if ok else 1)
     elif argv[0] == "check":
         ok = check_vectors(argv[1])
         print("vectors", "OK" if ok else "FAILED")

@@ -17,9 +17,21 @@
 //           representations. A lane's bit 0 is bit 0 of state word 2 * lane in both.
 //
 // Nothing here calls memcpy or memset (byte loops in the device's SDK).
+//
+// States and values. An input state (ls_th_t.s and the like) and the output state of
+// keccak_permute_from are in the PERMUTATION's representation (with KECCAK_PERM 3 or 4 each word
+// carries a constant rotation, keccak.h; otherwise it is the plain one). A set-up function builds
+// its state plain and encodes it once (keccak_state_encode); the hot paths rewrite and read single
+// words through keccak.h's keccak_st_* accessors with constant word numbers (one immediate
+// rotation each); a reader of many words decodes the output state once. An ls_val_t is always
+// plain: two lanes as the platform's words. T_l (ls_tl_t) uses the generic in-place
+// keccak_permute and keeps a plain state.
 
 LS_STATIC_ASSERT(LS_N == 16 && LS_ADRS_BYTES == 32 && LS_SEED_BYTES == 32 && LS_MSG_BYTES == 32, fast_layout);
 LS_STATIC_ASSERT(LS_DIGEST_BYTES <= 32 && LS_LEAF_INDEX_BYTES <= 4, fast_digest);
+LS_STATIC_ASSERT(LS_MD_BYTES / 8 == (LS_MD_BYTES + LS_LEAF_INDEX_BYTES - 1) / 8
+                     || LS_MD_BYTES / 8 + 1 == (LS_MD_BYTES + LS_LEAF_INDEX_BYTES - 1) / 8,
+                 leaf_field_in_two_lanes);
 
 #define PAD_LAST 0x80000000u  // state word 33
 
@@ -54,15 +66,29 @@ static inline uint32_t be32(uint32_t x) {
     return __builtin_bswap32(x);
 }
 
-// Lanes first .. first + n - 1 of s from 8 n bytes.
-static inline void lanes_from_bytes(uint32_t *s, uint32_t first, const uint8_t *in, uint32_t n) {
+// The byte conversions are compact on purpose: one out-of-line loop each, built for size. On the
+// device (notes/ledger-poc/keccak-opt2.md, section 2) code outside the permutation's loop costs
+// about 0.45 cycle per DISTINCT byte executed on top of its instructions, and clang -O3 had
+// inlined and unrolled these into about 1 KB of straight-line code per set-up function, which
+// made the one-call F slower than the generic one. The hot loops do not call them: they move
+// lanes and rewrite single words (th_adrs, ls_th_f, ls_th_h, ls_th_chain, the trials).
+#if defined(__clang__)
+#define LS_COMPACT __attribute__((noinline, minsize))
+#elif defined(__GNUC__)
+#define LS_COMPACT __attribute__((noinline, optimize("Os")))
+#else
+#define LS_COMPACT
+#endif
+
+// Lanes first .. first + n - 1 of s from 8 n bytes (s: plain lanes, a value or T_l's state).
+static LS_COMPACT void lanes_from_bytes(uint32_t *s, uint32_t first, const uint8_t *in, uint32_t n) {
     for (uint32_t i = 0; i < n; i++) {
         keccak_lane_set(s, first + i, load_le32(in + 8 * i), load_le32(in + 8 * i + 4));
     }
 }
 
-// The first n bytes of the lanes at s.
-static void bytes_from_lanes(uint8_t *out, const uint32_t *s, uint32_t n) {
+// The first n bytes of the lanes at s (plain lanes).
+static LS_COMPACT void bytes_from_lanes(uint8_t *out, const uint32_t *s, uint32_t n) {
     uint32_t i = 0;
     for (; i + 4 <= n; i += 4) {
         store_le32(out + i, (i & 4u) ? keccak_lane_get_hi(s, i / 8) : keccak_lane_get_lo(s, i / 8));
@@ -95,34 +121,55 @@ void ls_th_init(ls_th_t *t, const uint8_t pk_seed[LS_N]) {
     zero_state(t->s);
     lanes_from_bytes(t->s, 0, pk_seed, 2);
     t->s[33] = PAD_LAST;
+    keccak_state_encode(t->s);
     t->type = 0;
     t->key_pair = 0;
     t->word2 = 0;
+#if KECCAK_V3
+    t->u2 = 0;
+#endif
 }
+
+#if KECCAK_V3
+// Lane 5 (ADRS words 2 and 3) from the cached word 2 and `word3`: two whole state words.
+static inline void th_lane5(ls_th_t *t, uint32_t word3) {
+    uint32_t u3 = keccak_unzip32(be32(word3));
+    keccak_st_put(t->s, 10, (t->u2 & 0xFFFFu) | (u3 << 16));
+    keccak_st_put(t->s, 11, (t->u2 >> 16) | (u3 & 0xFFFF0000u));
+}
+#endif
 
 // Lanes 4 and 5 for adrs: only what differs from the last call is converted.
 static inline void th_adrs(ls_th_t *t, const ls_adrs_t *adrs) {
     if (adrs->type != t->type || adrs->key_pair != t->key_pair) {
-        keccak_lane_set(t->s, 4, be32(adrs->type), be32(adrs->key_pair));
+        keccak_st_lane_set(t->s, 4, be32(adrs->type), be32(adrs->key_pair));
         t->type = adrs->type;
         t->key_pair = adrs->key_pair;
     }
+#if KECCAK_V3
+    if (adrs->word2 != t->word2) {
+        t->u2 = keccak_unzip32(be32(adrs->word2));
+        t->word2 = adrs->word2;
+    }
+    th_lane5(t, adrs->word3);
+#else
     if (adrs->word2 != t->word2) {
         keccak_lane_set_lo(t->s, 5, be32(adrs->word2));
         t->word2 = adrs->word2;
     }
     keccak_lane_set_hi(t->s, 5, be32(adrs->word3));
+#endif
 }
 
 void ls_th_f(ls_val_t *out, ls_th_t *t, const ls_adrs_t *adrs, const ls_val_t *in) {
     uint32_t  st[50];
     uint32_t *s = t->s;
     th_adrs(t, adrs);
-    s[12] = in->w[0];
-    s[13] = in->w[1];
-    s[14] = in->w[2];
-    s[15] = in->w[3];
-    s[16] = 1;  // 0x01 at byte 64
+    keccak_st_put(s, 12, in->w[0]);
+    keccak_st_put(s, 13, in->w[1]);
+    keccak_st_put(s, 14, in->w[2]);
+    keccak_st_put(s, 15, in->w[3]);
+    keccak_st_put(s, 16, 1);  // 0x01 at byte 64
     s[17] = 0;
     s[18] = 0;
     s[19] = 0;
@@ -130,32 +177,32 @@ void ls_th_f(ls_val_t *out, ls_th_t *t, const ls_adrs_t *adrs, const ls_val_t *i
     s[21] = 0;
     keccak_permute_from(st, s);
     g_ls_permutations++;
-    out->w[0] = st[0];
-    out->w[1] = st[1];
-    out->w[2] = st[2];
-    out->w[3] = st[3];
+    out->w[0] = keccak_st_get(st, 0);
+    out->w[1] = keccak_st_get(st, 1);
+    out->w[2] = keccak_st_get(st, 2);
+    out->w[3] = keccak_st_get(st, 3);
 }
 
 void ls_th_h(ls_val_t *out, ls_th_t *t, const ls_adrs_t *adrs, const ls_val_t *left, const ls_val_t *right) {
     uint32_t  st[50];
     uint32_t *s = t->s;
     th_adrs(t, adrs);
-    s[12] = left->w[0];
-    s[13] = left->w[1];
-    s[14] = left->w[2];
-    s[15] = left->w[3];
-    s[16] = right->w[0];
-    s[17] = right->w[1];
-    s[18] = right->w[2];
-    s[19] = right->w[3];
-    s[20] = 1;  // 0x01 at byte 80
+    keccak_st_put(s, 12, left->w[0]);
+    keccak_st_put(s, 13, left->w[1]);
+    keccak_st_put(s, 14, left->w[2]);
+    keccak_st_put(s, 15, left->w[3]);
+    keccak_st_put(s, 16, right->w[0]);
+    keccak_st_put(s, 17, right->w[1]);
+    keccak_st_put(s, 18, right->w[2]);
+    keccak_st_put(s, 19, right->w[3]);
+    keccak_st_put(s, 20, 1);  // 0x01 at byte 80
     s[21] = 0;
     keccak_permute_from(st, s);
     g_ls_permutations++;
-    out->w[0] = st[0];
-    out->w[1] = st[1];
-    out->w[2] = st[2];
-    out->w[3] = st[3];
+    out->w[0] = keccak_st_get(st, 0);
+    out->w[1] = keccak_st_get(st, 1);
+    out->w[2] = keccak_st_get(st, 2);
+    out->w[3] = keccak_st_get(st, 3);
 }
 
 uint32_t ls_th_chain(ls_val_t *value, ls_th_t *t, const ls_adrs_t *adrs, uint32_t start, uint32_t steps) {
@@ -168,11 +215,11 @@ uint32_t ls_th_chain(ls_val_t *value, ls_th_t *t, const ls_adrs_t *adrs, uint32_
     }
     a.word3 = start;
     th_adrs(t, &a);
-    s[12] = value->w[0];
-    s[13] = value->w[1];
-    s[14] = value->w[2];
-    s[15] = value->w[3];
-    s[16] = 1;
+    keccak_st_put(s, 12, value->w[0]);
+    keccak_st_put(s, 13, value->w[1]);
+    keccak_st_put(s, 14, value->w[2]);
+    keccak_st_put(s, 15, value->w[3]);
+    keccak_st_put(s, 16, 1);
     s[17] = 0;
     s[18] = 0;
     s[19] = 0;
@@ -194,16 +241,20 @@ uint32_t ls_th_chain(ls_val_t *value, ls_th_t *t, const ls_adrs_t *adrs, uint32_
 #endif
         // The digest's first two lanes are the next value; the hash address is the position
         // the step leaves (wots.rs:59-61).
-        s[12] = st[0];
-        s[13] = st[1];
-        s[14] = st[2];
-        s[15] = st[3];
+        keccak_st_move(s, 12, st, 0);
+        keccak_st_move(s, 13, st, 1);
+        keccak_st_move(s, 14, st, 2);
+        keccak_st_move(s, 15, st, 3);
+#if KECCAK_V3
+        th_lane5(t, start + i);
+#else
         keccak_lane_set_hi(s, 5, be32(start + i));
+#endif
     }
-    value->w[0] = st[0];
-    value->w[1] = st[1];
-    value->w[2] = st[2];
-    value->w[3] = st[3];
+    value->w[0] = keccak_st_get(st, 0);
+    value->w[1] = keccak_st_get(st, 1);
+    value->w[2] = keccak_st_get(st, 2);
+    value->w[3] = keccak_st_get(st, 3);
     return walked;
 }
 
@@ -214,15 +265,31 @@ void ls_th_wipe(ls_th_t *t) {
     keccak_wipe((uint32_t *) t, 51);  // the state and `type`
     t->key_pair = 0;
     t->word2 = 0;
+#if KECCAK_V3
+    t->u2 = 0;
+#endif
 #endif
 }
 
 // ---- PRF ----
 
 void ls_prf_init(ls_prf_t *p, const uint8_t pk_seed[LS_N], const uint8_t sk_seed[LS_SEED_BYTES]) {
+#if KECCAK_V3
+    zero_state(p->s);  // as ls_th_init, with SK.seed and its padding, built plain and encoded once
+    lanes_from_bytes(p->s, 0, pk_seed, 2);
+    lanes_from_bytes(p->s, 6, sk_seed, 4);
+    p->s[20] = 1;  // 0x01 at byte 80
+    p->s[33] = PAD_LAST;
+    keccak_state_encode(p->s);
+    p->type = 0;
+    p->key_pair = 0;
+    p->word2 = 0;
+    p->u2 = 0;
+#else
     ls_th_init(p, pk_seed);
     lanes_from_bytes(p->s, 6, sk_seed, 4);
     p->s[20] = 1;  // 0x01 at byte 80
+#endif
 }
 
 void ls_prf_out(uint8_t *out, uint32_t out_len, ls_prf_t *p, const ls_adrs_t *adrs) {
@@ -230,6 +297,7 @@ void ls_prf_out(uint8_t *out, uint32_t out_len, ls_prf_t *p, const ls_adrs_t *ad
     th_adrs(p, adrs);
     keccak_permute_from(st, p->s);
     g_ls_permutations++;
+    keccak_state_decode(st);
     bytes_from_lanes(out, st, out_len);
     // The output state and the permutation's last-but-one state (in its dead frame) each
     // determine SK.seed.
@@ -242,13 +310,38 @@ void ls_prf_vals(ls_val_t *out, uint32_t n_vals, ls_prf_t *p, const ls_adrs_t *a
     th_adrs(p, adrs);
     keccak_permute_from(st, p->s);
     g_ls_permutations++;
+#if KECCAK_V3
+    // n_vals is 1 or 2 (ls_hash_fast.h): constant word numbers.
+    out[0].w[0] = keccak_st_get(st, 0);
+    out[0].w[1] = keccak_st_get(st, 1);
+    out[0].w[2] = keccak_st_get(st, 2);
+    out[0].w[3] = keccak_st_get(st, 3);
+    if (n_vals > 1) {
+        out[1].w[0] = keccak_st_get(st, 4);
+        out[1].w[1] = keccak_st_get(st, 5);
+        out[1].w[2] = keccak_st_get(st, 6);
+        out[1].w[3] = keccak_st_get(st, 7);
+    }
+#else
     for (uint32_t i = 0; i < n_vals; i++) {
         out[i].w[0] = st[4 * i];
         out[i].w[1] = st[4 * i + 1];
         out[i].w[2] = st[4 * i + 2];
         out[i].w[3] = st[4 * i + 3];
     }
+#endif
     SECRET_WIPE(st, 51);
+    SECRET_STACK_WIPE();
+}
+
+void ls_prf_squeeze(uint32_t st[LS_PRF_STATE_WORDS], ls_prf_t *p, const ls_adrs_t *adrs) {
+    th_adrs(p, adrs);
+    keccak_permute_from(st, p->s);
+    g_ls_permutations++;
+    // The caller reads plain lanes (ls_prf_squeezed): one conversion of the whole state, in
+    // place and in registers (nothing with KECCAK_PERM 1 or 2).
+    keccak_state_decode(st);
+    // st is the caller's to wipe; the permutation's last-but-one state is in its dead frame.
     SECRET_STACK_WIPE();
 }
 
@@ -297,6 +390,7 @@ void ls_enc_fast_init(ls_enc_fast_t *f, const ls_enc_t *e) {
     }
     keccak_lane_set_hi(f->s, 8, 1);  // 0x01 at byte 68
     f->s[33] = PAD_LAST;
+    keccak_state_encode(f->s);
 }
 
 // Per-byte bit counts of x.
@@ -308,7 +402,8 @@ static inline uint32_t count8(uint32_t x) {
 
 // The sum of the 64 two-bit digits of the first 16 output bytes (ls_wots_digits): a digit is
 // an (even bit, odd bit) pair of a lane, so the sum is the number of even bits set plus twice
-// the number of odd bits set, in lanes 0 and 1.
+// the number of odd bits set, in lanes 0 and 1. A bit count does not see a word's rotation, and
+// the v3 representation keeps a word in its slot: no conversion.
 static inline uint32_t digit_sum(const uint32_t *st) {
 #if KECCAK_INTERLEAVED
     uint32_t t = count8(st[0]) + count8(st[2]) + 2 * (count8(st[1]) + count8(st[3]));
@@ -322,13 +417,25 @@ static inline uint32_t digit_sum(const uint32_t *st) {
 }
 
 uint32_t ls_enc_fast_trial(uint32_t state[50], ls_enc_fast_t *f, uint32_t counter) {
+#if KECCAK_V3
+    keccak_st_lane_set(f->s, 8, be32(counter), 1);  // the whole lane: the counter and 0x01 at byte 68
+#else
     keccak_lane_set_lo(f->s, 8, be32(counter));
+#endif
     keccak_permute_from(state, f->s);
     g_ls_permutations++;
     return digit_sum(state);
 }
 
 void ls_enc_fast_hash(uint8_t out[LS_N], const uint32_t state[50]) {
+#if KECCAK_V3
+    ls_val_t v;  // the two output lanes, plain (a public hash value)
+    v.w[0] = keccak_st_get(state, 0);
+    v.w[1] = keccak_st_get(state, 1);
+    v.w[2] = keccak_st_get(state, 2);
+    v.w[3] = keccak_st_get(state, 3);
+    state = v.w;
+#endif
     bytes_from_lanes(out, state, LS_N);
 }
 
@@ -343,19 +450,45 @@ void ls_hmsg_init(ls_hmsg_t *h, const uint8_t r[LS_N], const uint8_t pk_seed[LS_
     lanes_from_bytes(h->s, 6, msg, 4);
     keccak_lane_set_hi(h->s, 10, 1);  // BE32(0), then 0x01 at byte 84
     h->s[33] = PAD_LAST;
+    keccak_state_encode(h->s);
 }
 
 uint32_t ls_hmsg_leaf(uint32_t state[50], const ls_hmsg_t *h) {
     uint32_t leaf = 0;
     keccak_permute_from(state, h->s);
     g_ls_permutations++;
+#if KECCAK_V3
+    // The leaf field lies in at most two lanes: their four words, plain (constant word numbers).
+    enum { L0 = LS_MD_BYTES / 8 };
+    uint32_t w[4];
+    w[0] = keccak_st_get(state, 2 * L0);
+    w[1] = keccak_st_get(state, 2 * L0 + 1);
+    w[2] = keccak_st_get(state, 2 * L0 + 2);
+    w[3] = keccak_st_get(state, 2 * L0 + 3);
+    for (uint32_t i = 0; i < LS_LEAF_INDEX_BYTES; i++) {
+        leaf = (leaf << 8) | keccak_get_byte(w, LS_MD_BYTES - 8 * L0 + i);
+    }
+#else
     for (uint32_t i = 0; i < LS_LEAF_INDEX_BYTES; i++) {
         leaf = (leaf << 8) | keccak_get_byte(state, LS_MD_BYTES + i);
     }
+#endif
     return leaf;
 }
 
 void ls_hmsg_digest(uint8_t digest[LS_DIGEST_BYTES], const uint32_t state[50]) {
+#if KECCAK_V3
+    uint32_t w[8];  // the digest's four lanes (LS_DIGEST_BYTES <= 32), plain; public
+    w[0] = keccak_st_get(state, 0);
+    w[1] = keccak_st_get(state, 1);
+    w[2] = keccak_st_get(state, 2);
+    w[3] = keccak_st_get(state, 3);
+    w[4] = keccak_st_get(state, 4);
+    w[5] = keccak_st_get(state, 5);
+    w[6] = keccak_st_get(state, 6);
+    w[7] = keccak_st_get(state, 7);
+    state = w;
+#endif
     bytes_from_lanes(digest, state, LS_DIGEST_BYTES);
 }
 
@@ -368,9 +501,20 @@ void ls_hmsg_next(ls_hmsg_t *h, uint8_t r[LS_N]) {
     }
     // Nearly always only the last byte changed: the high word of lane 1.
     if (i >= 12) {
+#if KECCAK_V3
+        uint32_t u = keccak_unzip32(load_le32(r + 12));  // lane 1's high half: read, change, write
+        keccak_st_put(h->s, 2, (keccak_st_get(h->s, 2) & 0xFFFFu) | (u << 16));
+        keccak_st_put(h->s, 3, (keccak_st_get(h->s, 3) & 0xFFFFu) | (u & 0xFFFF0000u));
+#else
         keccak_lane_set_hi(h->s, 1, load_le32(r + 12));
+#endif
     } else {
+#if KECCAK_V3
+        keccak_st_lane_set(h->s, 0, load_le32(r), load_le32(r + 4));  // constant lane numbers
+        keccak_st_lane_set(h->s, 1, load_le32(r + 8), load_le32(r + 12));
+#else
         lanes_from_bytes(h->s, 0, r, 2);
+#endif
     }
 }
 

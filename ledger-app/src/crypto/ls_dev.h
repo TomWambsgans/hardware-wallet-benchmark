@@ -22,8 +22,19 @@
 
 // ---- Build switches ----
 #ifndef LS_DEV_LAYOUT
-#define LS_DEV_LAYOUT 2  // secret derivation (SPEC 3.4): 2 = two secrets per PRF call (default), 1 = leanVM's
+#define LS_DEV_LAYOUT 2  // secret derivation (SPEC 3.4): 2 = two secrets per PRF call (default), 1 = leanVM's,
+                         // 3 = eight secrets per PRF call (PRF8: 128 bytes of one sponge output block)
 #endif
+#ifndef LS_DEV_KEPT_FILTER
+// 1 (default): the grind tests a 2 KB RAM bitmap (one bit per 1,024 consecutive leaves, set if one
+// of them is kept) before it looks an index up in the kept table in flash: 7 of 8 attempts end
+// there. The table lookup still decides, so the result is the same for any content. 0: every
+// attempt does the lookup (the app as measured on 2026-11-11). See keccak-opt2.md for the timing
+// remark (the host's view of a grind step, SPEC 4.7).
+#define LS_DEV_KEPT_FILTER 1
+#endif
+#define LS_DEV_KFILTER_SHIFT 10u
+#define LS_DEV_KFILTER_BYTES (1u << (LS_H - LS_DEV_KFILTER_SHIFT - 3u))  // 2,048
 #ifndef LS_NEVER_REUSE
 #define LS_NEVER_REUSE 0  // 1: a used leaf is never accepted (no coin), SPEC 4.3
 #endif
@@ -45,6 +56,8 @@
 #define LS_ADRS_KEPT_SET    9u
 #define LS_ADRS_WOTS_PRF2   10u
 #define LS_ADRS_FORS_PRF2   11u
+#define LS_ADRS_WOTS_PRF8   12u  // layout 3: key pair, group g (0..7): secrets 8g .. 8g + 7
+#define LS_ADRS_FORS_PRF8   13u  // layout 3: key pair, 0, (tree << 7) + g (g = 0..127): secrets 8g .. 8g + 7
 
 // ---- Storage plan (SPEC 4.1), byte offsets from the start of the storage area ----
 #define LS_DEV_PAGE       512u
@@ -202,6 +215,9 @@ typedef struct {
     uint8_t          digits[LS_V];
     ls_wots_search_t search;
     uint8_t          sig[LS_SIG_BYTES];
+#if LS_DEV_KEPT_FILTER
+    uint8_t          kfilter[LS_DEV_KFILTER_BYTES];  // bit (idx >> 10): some leaf of that 1,024 is kept
+#endif
 } ls_dev_sign_t;
 
 #define LS_DEV_OP_NONE      0u

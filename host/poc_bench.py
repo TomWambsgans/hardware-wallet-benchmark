@@ -7,27 +7,53 @@ merges into it.
 
     .venv/bin/python host/poc_bench.py                         # M0 M2 M4 M3 M5(before) M1 -> results/poc-nanosp.json
     .venv/bin/python host/poc_bench.py --only M3 --sigs 200    # more signatures, merged into the file
-    .venv/bin/python host/poc_bench.py --only M4 --m4-phase resume   # after a cut that ended the script
+    .venv/bin/python host/poc_bench.py --only M4 --power-cut   # OPT-IN: M4 with a power cut (read the warning below)
+    .venv/bin/python host/poc_bench.py --only M4 --power-cut --m4-phase resume   # after a cut that ended the script
+
+SAFETY (SAFETY.md; safety review of 2026-11-11). Any crash of an unsigned app may wipe the device,
+and repeated unexpected resets are what Ledger's "protection mode" is reported to count. Run this
+only on a device set up with a THROWAWAY recovery phrase. Nothing here asks for a power cut unless
+--power-cut is given. The app (version 0.2.1 and later) refuses a BENCH count or a step budget
+that would make one APDU work longer than about 45 s (status B008), and host/poc_app.py does not
+send one; this script refuses an older app.
     .venv/bin/python host/poc_bench.py --only M5 --m5 after    # after the reinstall (see M5 below)
+
+STOP AT THE FIRST ERROR (device-safety review of 2026-11-12). Every timeout (no answer within
+poc_app.APDU_TIMEOUT_S = 60 s), USB / HID error and unexpected status word ends the script with a
+non-zero exit, after saving what was measured and a "stopped" record in the result file; nothing
+more is sent. The only exceptions a step records and goes on after: the status word 6A86 ("this
+build has no such BENCH mode") in M0's rows, and, with --power-cut only, the dead link of the
+deliberate cut in M4. M1 stops at its first failed probe. M0 stops if a permutation the app's caps
+price at 245 us measures slower (host/poc_bench_perm.py, CAP_PRICED_US).
 
   M0  permutation rate: bare Keccak-f, F (64 bytes), a chain, H (80 bytes), the OS's Keccak-256; then
       ("paths") the base's and the second Keccak-f, and F, H, PRF, Enc, H_msg, a 3-step chain, 1,000 grind
       attempts and 1,000 counter trials on the fast and on the generic path (BENCH modes 6 to 17)
       (BENCH, minus the round trip of a NOP); and, from M3, the rate inside real signing per stage.
   M1  how long one APDU may compute: BENCH of 1, 2, 4, ... seconds of permutations until one fails
-      or --m1-max-s is reached. Run last: a failure may leave the app or the link dead.
+      or --m1-max-s is reached (default and maximum: 32 s, 196,928 permutations at the measured
+      rate). One APDU of 64 s (393,857 permutations) was PROVEN ONCE on 2026-11-11 (results/
+      poc-nanosp.json: answered after 63.9 s) and is NO LONGER PROBED: the app's cap is 250,000
+      permutations in one APDU. Run last: a failure may leave the app or the link dead.
   M2  NVM write latency: 1 byte, 512 bytes (a page), 16,384 bytes.
   M3  --sigs signatures (default 50), each with the state preloaded to 1,023 used leaves (the
       worst state that signs), each verified with the Python reference; time per signature and
       per stage (grind, FORS, counter search, final part), permutations per phase, the
       distribution against the 32 s (p99) and 35 s budgets.
-  M4  key generation of the vector key with a power cut DURING the work. After --m4-cut slices
-      the script prints "CUT POWER NOW" and keeps the device working: pull the cable while the
-      slice lines are still printing, not while the device is idle. The result file is saved
-      after every answered slice, so the cut loses nothing; the script sees the dead link, waits
-      for the replug, reads the checkpoint the app kept, resumes and checks the public key. If
-      the script itself dies, run `--only M4 --m4-phase resume`. If no cut comes, the key
-      generation simply ends and the file says that no cut was made.
+  M4  key generation of the vector key, slice by slice, to its end (about 50 APDUs of 2 s),
+      checking the public key. BY DEFAULT NO POWER CUT IS ASKED FOR.
+      With --power-cut (opt-in): the same with a power cut DURING the work. WARNING: an unexpected
+      reset is exactly what Ledger's protection mode is reported to count ("consecutive crashes or
+      unexpected resets"; one reporter counted three resets to protection mode, after which the
+      device resets to factory state). Whether a deliberate power cut of a Nano S+ during an
+      app's computation counts is not known. At most one cut per session, on a throwaway
+      recovery phrase only, and let the device boot normally before anything else. After --m4-cut
+      slices the script prints "CUT POWER NOW" and keeps the device working: pull the cable while
+      the slice lines are still printing. The result file is saved after every answered slice, so
+      the cut loses nothing; the script sees the dead link, waits for the replug, reads the
+      checkpoint the app kept, resumes and checks the public key. If the script itself dies, run
+      `--only M4 --m4-phase resume`. If no cut comes, the key generation simply ends and the
+      file says that no cut was made.
   M5  does the state survive an app reinstall? `--m5 before` (default) records the key and the
       state as the LAST thing the script does (after M1) and then prints what to do: reinstall
       the test build (scripts/load.sh test) WITHOUT running anything else, reopen it, and run
@@ -49,6 +75,7 @@ import pathlib
 import statistics
 import sys
 import time
+import traceback
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "host"))
@@ -58,11 +85,19 @@ from poc_app import (BENCH_CHAIN3, BENCH_CHAIN3_CTX, BENCH_COUNTER, BENCH_ENC, B
                      BENCH_H_CTX, BENCH_HMSG, BENCH_PERM_BASE, BENCH_PERM_V2, BENCH_PRF, BENCH_PRF2)
 from poc_app import (APP_NAME, BENCH_CHAIN, BENCH_F, BENCH_H, BENCH_NVM, BENCH_OS_KECCAK, BENCH_PERM,  # noqa: E402
                      NVM_SIZES, PHASES, PocApp)
+from poc_app import BENCH_FORS_TREE, BENCH_PRF8, BENCH_WOTS_PK  # noqa: E402
+from poc_app import bench_count_max, is_refusal  # noqa: E402
+
+from poc_bench_perm import CAP_PRICED_US, m0_perm_variants, m0_probes  # noqa: E402
 
 VECTORS = REPO / "vectors" / "leansphincs-p99r" / "vectors.json"
 BUDGET_P99_S, BUDGET_HARD_S, BUDGET_KEYGEN_S = 32.0, 35.0, 180.0
 # SPEC 5.2, s = 1,023, layout 2: quantiles of the permutations of one signature (modelled law).
 LAW_S1023 = {"mean": 70_103, "p50": 65_592, "p95": 107_118, "p99": 133_953, "p99.9": 171_827}
+# Layout 3 (SPEC 5.4): the same law shifted by the saved PRF calls; its vector key; its result file.
+LAYOUT3_SAVED = 6_552
+VECTORS_L3 = REPO / "vectors" / "leansphincs-p99r" / "vectors_layout3.json"
+DEFAULT_OUT, DEFAULT_OUT_L3 = "results/poc-nanosp.json", "results/poc-nanosp-layout3.json"
 ALL = ("M0", "M2", "M4", "M3", "M5", "M1")
 
 
@@ -134,6 +169,11 @@ def bench_expected_fast(mode: int, count: int) -> bytes:
             d = keccak(z16 + ref.adrs(7, 1, 0, 0) + z16 + c.to_bytes(4, "big"))[:16]
             acc = (31 * acc + sum((x >> s) & 3 for x in d for s in (6, 4, 2, 0))) & 0xFFFFFFFF
         v = acc.to_bytes(4, "big") + bytes(12)
+    elif mode == BENCH_PRF8:
+        if count:
+            d = ref.keccak_squeeze(z16 + ref.adrs(ref.WOTS_HASH, 1, 2, count - 1) + z32, 128)
+            for i in range(8):
+                v = bytes(x ^ y for x, y in zip(v, d[16 * i:16 * i + 16]))
     elif mode == BENCH_F_CTX:
         v = bench_expected(BENCH_F, count)
     elif mode == BENCH_H_CTX:
@@ -141,6 +181,67 @@ def bench_expected_fast(mode: int, count: int) -> bytes:
     else:
         raise ValueError(mode)
     return v
+
+
+# Permutations of one FORS tree and of one WOTS+C public key by secret layout (SPEC 5.2, 5.4).
+TREE_PERMS = {1: 3071, 2: 2559, 3: 2175}
+LEAF_PERMS = {1: 264, 2: 232, 3: 208}
+
+
+def bench_expected_layout(mode: int, count: int, layout: int) -> bytes:
+    """BENCH 19 / 20 (bench_fast.c): the XOR of the roots of `count` FORS trees (tree i mod 17 of
+    instance 1), or of `count` WOTS+C public keys (key pairs 0 .. count - 1), PK.seed and SK.seed zero,
+    the secrets by `layout`, from the reference."""
+    key = ref.Key.__new__(ref.Key)
+    key.layout, key.pk_seed, key.sk_seed = layout, bytes(16), bytes(32)
+    v = bytes(16)
+    for i in range(count):
+        if mode == BENCH_FORS_TREE:
+            c = i % ref.K
+            level = [ref.th(key.pk_seed, ref.fors_node_adrs(1, c, 0, s), x)
+                     for s, x in enumerate(ref.fors_tree_secrets(key, 1, c))]
+            for z in range(1, ref.A + 1):
+                level = [ref.th(key.pk_seed, ref.fors_node_adrs(1, c, z, j), level[2 * j] + level[2 * j + 1])
+                         for j in range(len(level) // 2)]
+            x = level[0]
+        else:
+            x = ref.wots_public_leaf(key, i)
+        v = bytes(a ^ b for a, b in zip(v, x))
+    return v
+
+
+def m0_layouts(app: PocApp, rtt: float) -> dict:
+    """BENCH 18 to 20 (keccak-opt2): PRF8 on a prepared state, and whole FORS trees and WOTS+C public
+    keys with the secrets of layouts 1, 2 and 3, so one installed app prices the three layouts in the
+    signer's real loops (treehash, chains, T_v). An app without the modes is reported as such."""
+    out = {}
+    try:
+        resp, dt = app.bench(BENCH_PRF8, 2000)
+    except Exception as e:
+        if not is_refusal(e):   # only 6A86 (no such mode) means "absent"; anything else stops the script
+            raise
+        return {"absent": f"{type(e).__name__}: {e}"}
+    rows = [("PRF8_prepared", BENCH_PRF8, 0, 2000, bench_expected_fast(BENCH_PRF8, 2000), 1)]
+    for layout in (1, 2, 3):
+        rows.append((f"fors_tree_layout{layout}", BENCH_FORS_TREE, layout - 1, 2,
+                     bench_expected_layout(BENCH_FORS_TREE, 2, layout), TREE_PERMS[layout]))
+        rows.append((f"wots_pk_layout{layout}", BENCH_WOTS_PK, layout - 1, 20,
+                     bench_expected_layout(BENCH_WOTS_PK, 20, layout), LEAF_PERMS[layout]))
+    for name, mode, p2, n, want, unit in rows:
+        resp, dt = app.bench(mode, n, p2)
+        assert resp == want, f"BENCH {name}: the device's result differs from the reference"
+        us = (dt - rtt) / n * 1e6
+        out[name] = {"mode": mode, "p2": p2, "count": n, "us_each": us, "permutations_each": unit,
+                     "us_per_permutation": us / unit, "result_checked": True}
+        print(f"  M0 {name:30s} {us:10.1f} us each ({us / unit:7.1f} us a permutation, {unit} permutations)")
+    out["PRF8_prepared"]["us_per_secret"] = out["PRF8_prepared"]["us_each"] / 8
+    f = out
+    out["ratios"] = {
+        "fors_tree_layout3_over_layout2": f["fors_tree_layout3"]["us_each"] / f["fors_tree_layout2"]["us_each"],
+        "wots_pk_layout3_over_layout2": f["wots_pk_layout3"]["us_each"] / f["wots_pk_layout2"]["us_each"]}
+    out["signature_fors_seconds"] = {f"layout{k}": ref.K * f[f"fors_tree_layout{k}"]["us_each"] / 1e6 for k in (1, 2, 3)}
+    out["keygen_leaves_seconds"] = {f"layout{k}": ref.KEPT * f[f"wots_pk_layout{k}"]["us_each"] / 1e6 for k in (1, 2, 3)}
+    return out
 
 
 def m0_fast(app: PocApp, rtt: float, count: int) -> dict:
@@ -151,7 +252,9 @@ def m0_fast(app: PocApp, rtt: float, count: int) -> dict:
     out = {}
     try:
         app.bench(BENCH_PERM_BASE, 1)
-    except Exception as e:  # SW 6B00: an app without bench_fast.c
+    except Exception as e:  # SW 6A86: an app without bench_fast.c; anything else stops the script
+        if not is_refusal(e):
+            raise
         return {"absent": f"{type(e).__name__}: {e}"}
     rows = [("keccak_f_base", BENCH_PERM_BASE, 0, count, None), ("keccak_f_v2", BENCH_PERM_V2, 0, count, None)]
     for name, mode, both in (("F_64_bytes", BENCH_F, True), ("H_80_bytes", BENCH_H, True), ("PRF_80_bytes", BENCH_PRF, True),
@@ -184,8 +287,9 @@ def m0_fast(app: PocApp, rtt: float, count: int) -> dict:
     return out
 
 
-def m0(app: PocApp, rtt: float, count: int = 2000) -> dict:
-    out = {}
+def m0(app: PocApp, rtt: float, count: int = 2000, out: dict | None = None) -> dict:
+    """Fills `out` row by row (the caller saves it even if a row raises: the script stops there)."""
+    out = {} if out is None else out
     for name, mode in (("keccak_f", BENCH_PERM), ("F_64_bytes", BENCH_F), ("chain_step", BENCH_CHAIN),
                        ("H_80_bytes", BENCH_H)):
         resp, dt = app.bench(mode, count)
@@ -194,7 +298,8 @@ def m0(app: PocApp, rtt: float, count: int = 2000) -> dict:
         us = (dt - rtt) / count * 1e6
         out[name] = {"count": count, "us_each": us, "per_second": 1e6 / us if us > 0 else None,
                      "result_checked": mode != BENCH_PERM}
-        print(f"  M0 {name:12s} {us:8.1f} us each ({1e6 / us:,.0f}/s)" if us > 0 else f"  M0 {name}: too fast to time")
+        print(f"  M0 {name:12s} {us:8.1f} us each ({1e6 / us:,.0f}/s)" if us > 0 else f"  M0 {name}: too fast to time",
+              flush=True)
     n_os = max(1, count // 4)
     digest, dt = app.bench(BENCH_OS_KECCAK, n_os)
     expect = bytes(32)
@@ -206,31 +311,71 @@ def m0(app: PocApp, rtt: float, count: int = 2000) -> dict:
                                     "result_checked": True}
     out["reference_rate_per_second"] = 5800  # the base app author's device measurement (PHASE3-LEDGER.md 4)
     out["paths"] = m0_fast(app, rtt, count)
+    out["layouts"] = m0_layouts(app, rtt)   # BENCH 18 to 20: PRF8, FORS trees and WOTS+C keys per secret layout
+    # BENCH 32 to 34: the signer's permutation with its state on the stack and in an aligned global, each
+    # permutation by number (base, second version = the reference, v3a, v3b), the build's switches; BENCH 35:
+    # the timing probes (poc_bench_perm.py). A row the app refuses is recorded as refused, never dropped.
+    # Stops (CapAssumptionBroken) right after a row the caps price at 245 us measures slower (change 5).
+    out["perm_variants"] = {}
+    m0_perm_variants(app, rtt, count, out=out["perm_variants"], stop_above_us=CAP_PRICED_US)
+    out["probes"] = {}
+    m0_probes(app, rtt, out=out["probes"])
+    refused = out["perm_variants"]["refused"] + ["probe " + n for n in out["probes"]["refused"]]
+    out["rows_refused"] = refused
+    if refused:
+        print("  M0: NOT MEASURED (refused by the app): " + ", ".join(refused))
     return out
 
 
 # ---- M1 ----
 
-def m1(app: PocApp, rtt: float, perms_per_s: float, max_s: float) -> dict:
+# The longest probe. One APDU of 64 s was answered once (2026-11-11, results/poc-nanosp.json: 393,857
+# permutations, 63.9 s) and is no longer probed: the app refuses more than 250,000 permutations.
+M1_MAX_S = 32.0
+M1_NOTE_64S = ("an APDU of 64 s (393,857 permutations) was proven once on this device model on 2026-11-11 "
+               "(answered after 63.9 s) and is no longer probed: the app's cap is 250,000 permutations in one APDU, "
+               "the longest probe is 32 s")
+
+
+class M1ProbeFailed(RuntimeError):
+    """An M1 probe got no answer (timeout, dead link) or an error status word: the script stops."""
+
+
+def m1(app: PocApp, rtt: float, perms_per_s: float, max_s: float, out: dict | None = None) -> dict:
+    """Probes of 1, 2, 4, ... s. Fills `out` (the caller saves it); the FIRST failed probe is recorded
+    and then raised as M1ProbeFailed: the script stops with a non-zero exit and sends nothing more
+    (device-safety review of 2026-11-12, change 2). Each probe waits at most 3 x its length + 15 s,
+    never more than app.timeout_s (60 s)."""
+    out = {} if out is None else out
     probes, t = [], 1.0
+    cap = bench_count_max(BENCH_PERM, 0, app.keccak_perm)
+    max_s = min(max_s, M1_MAX_S)
+    print(f"  M1 probes up to {max_s:g} s; {M1_NOTE_64S}", flush=True)
+    out.update({"probes": probes, "max_probe_s": max_s, "app_cap_permutations": cap, "proven_once": M1_NOTE_64S})
     while t <= max_s:
         count = max(1, int(perms_per_s * t))
-        old, app.timeout_s = app.timeout_s, 3 * t + 15
+        if count > cap:   # never above the app's cap (it would answer B008): the last probe is the cap itself
+            count = cap
+        old, app.timeout_s = app.timeout_s, min(3 * t + 15, app.timeout_s)
         try:
             _, dt = app.bench(BENCH_PERM, count)
             probes.append({"target_s": t, "permutations": count, "ok": True, "s": dt - rtt})
-            print(f"  M1 one APDU of {count:,} permutations: answered after {dt - rtt:.1f} s")
-        except Exception as e:  # timeout, disconnect, status word: the limit
+            print(f"  M1 one APDU of {count:,} permutations: answered after {dt - rtt:.1f} s", flush=True)
+        except Exception as e:  # timeout, disconnect, status word: recorded, then the script STOPS
             probes.append({"target_s": t, "permutations": count, "ok": False, "error": f"{type(e).__name__}: {e}"})
-            print(f"  M1 one APDU of {count:,} permutations: FAILED ({type(e).__name__}: {e})")
-            break
+            out["first_failure_target_s"] = t
+            print(f"  M1 one APDU of {count:,} permutations: FAILED ({type(e).__name__}: {e}): STOP", flush=True)
+            raise M1ProbeFailed(f"M1 probe of {t:g} s ({count:,} permutations) failed: {type(e).__name__}: {e}") from e
         finally:
             app.timeout_s = old
+        if count == cap:
+            break
         t *= 2
-    ok = [p for p in probes if p["ok"]]
-    return {"probes": probes, "longest_ok_s": max((p["s"] for p in ok), default=None),
-            "first_failure_target_s": next((p["target_s"] for p in probes if not p["ok"]), None),
-            "note": "longest_ok_s is a lower bound of what one APDU may compute when no probe failed"}
+    out.update({"probes": probes, "longest_ok_s": max((p["s"] for p in probes), default=None),
+                "first_failure_target_s": None, "max_probe_s": max_s, "app_cap_permutations": cap,
+                "proven_once": M1_NOTE_64S,
+                "note": "longest_ok_s is a lower bound of what one APDU may compute (every probe answered)"})
+    return out
 
 
 # ---- M2 ----
@@ -311,6 +456,16 @@ def m3(app: PocApp, rtt: float, n: int, pk: bytes, replay_key=None, s: int = 102
 
 # ---- M4 ----
 
+M4_WARNING = """
+!!! M4 WITH A POWER CUT (--power-cut). Read this before you go on.                                  !!!
+!!! An unexpected reset is what Ledger's "protection mode" is reported to count ("consecutive       !!!
+!!! crashes or unexpected resets"); one public report counts three resets before the device resets  !!!
+!!! itself to factory state, and this very device was wiped once on 2026-11-11 by an app fault.     !!!
+!!! Whether a deliberate power cut during an app's computation counts is NOT known.                 !!!
+!!! Only on a device set up with a THROWAWAY recovery phrase. At most ONE cut per session. After    !!!
+!!! the cut wait for a normal boot (no "Booting n%", no Ledger logo loop) before anything else.     !!!
+!!! Without --power-cut, M4 runs the key generation to its end and asks for nothing.                !!!"""
+
 M4_BANNER = """
 >>> M4: CUT POWER NOW: pull the USB cable while the slice lines below keep printing.          <<<
 >>> The device is WORKING (a slice of about 2 s is in flight); do not wait for it to be idle. <<<
@@ -322,10 +477,13 @@ def _slice(x: dict, rtt: float) -> dict:
 
 
 def m4_steps(app: PocApp, rtt: float, part: dict, save, announce_after: int | None = None,
-             idle_stop: bool = False) -> bool:
-    """Steps the key generation until it ends, saving `part` after EVERY answered APDU. A lost
-    link (the power cut) is recorded in part["cut"] and ends the loop: returns True. An APDU
-    answered with an error status word is a real failure and is raised."""
+             idle_stop: bool = False, cut_expected: bool = False) -> bool:
+    """Steps the key generation until it ends, saving `part` after EVERY answered APDU. An APDU
+    answered with an error status word is a real failure and is raised. A lost link (timeout, USB
+    error) is raised too, UNLESS cut_expected (only with --power-cut, after the CUT POWER NOW
+    banner): then it is the power cut, recorded in part["cut"], and ends the loop: returns True.
+    Without --power-cut no cut is ever made, so a dead link is the first abnormal sign: the script
+    stops, nothing is resumed (device-safety review of 2026-11-12, change 3)."""
     while part["running"]:
         if announce_after is not None and len(part["apdus"]) >= announce_after and not part.get("announced"):
             part["announced"] = True
@@ -337,7 +495,8 @@ def m4_steps(app: PocApp, rtt: float, part: dict, save, announce_after: int | No
         try:
             x = app.keygen_step()
         except Exception as e:
-            if hasattr(e, "sw"):
+            if hasattr(e, "sw") or not (cut_expected and part.get("announced")):
+                print(f"  M4 slice {len(part['apdus']) + 1} FAILED ({type(e).__name__}: {e}): STOP", flush=True)
                 raise
             part["cut"] = {"during": "a KEYGEN step (the slice in flight got no answer)",
                            "answered_apdus_before": len(part["apdus"]), "last_answered_next_rank": part["next_rank"],
@@ -353,15 +512,17 @@ def m4_steps(app: PocApp, rtt: float, part: dict, save, announce_after: int | No
     return False
 
 
-def m4_begin(app: PocApp, rtt: float, seed: bytes, epoch: int, part: dict, save) -> bool:
-    """KEYGEN begin (phase A and the first slice) into `part`. True if the link died in it."""
+def m4_begin(app: PocApp, rtt: float, seed: bytes, epoch: int, part: dict, save, cut_expected: bool = False) -> bool:
+    """KEYGEN begin (phase A and the first slice) into `part`. True if the link died in it AND
+    cut_expected (--power-cut); otherwise every exception is raised (the script stops)."""
     part.clear()
     part.update({"apdus": [], "running": True, "next_rank": 0})
     save()
     try:
         first = app.keygen_begin(seed, epoch)
     except Exception as e:
-        if hasattr(e, "sw"):
+        if hasattr(e, "sw") or not cut_expected:
+            print(f"  M4 KEYGEN begin FAILED ({type(e).__name__}: {e}): STOP", flush=True)
             raise
         part["cut"] = {"during": "KEYGEN begin (phase A or the first slice)", "answered_apdus_before": 0,
                        "last_answered_next_rank": 0, "error": f"{type(e).__name__}: {e}"}
@@ -498,13 +659,19 @@ def main(argv=None):
     ap.add_argument("--only", default=",".join(ALL), help="comma-separated subset of M0,M1,M2,M3,M4,M5")
     ap.add_argument("--sigs", type=int, default=50, help="M3 signatures (default 50)")
     ap.add_argument("--no-replay", action="store_true", help="M3: verify only, do not recompute with the reference")
-    ap.add_argument("--m1-max-s", type=float, default=64.0, help="M1: the longest APDU to try, seconds")
+    ap.add_argument("--m1-max-s", type=float, default=M1_MAX_S,
+                    help="M1: the longest APDU to try, seconds (default and maximum 32; 64 s was proven once on "
+                         "2026-11-11 and is no longer probed)")
+    ap.add_argument("--power-cut", action="store_true",
+                    help="M4: OPT-IN power-cut test (off by default). Unexpected resets are what the device's "
+                         "protection mode is reported to count: throwaway recovery phrase only, one cut per session")
     ap.add_argument("--m4-cut", type=int, default=12,
-                    help="M4: answered slices before the CUT POWER NOW banner (the device keeps working)")
-    ap.add_argument("--m4-phase", choices=["both", "begin", "resume", "straight"], default="both",
-                    help="both: run, expect a power cut during the work, wait for the replug, resume; begin: stop "
-                         "when the link dies (or the key is done); resume: continue what a saved run left; "
-                         "straight: no banner, no cut expected")
+                    help="M4 with --power-cut: answered slices before the CUT POWER NOW banner (the device keeps working)")
+    ap.add_argument("--m4-phase", choices=["both", "begin", "resume", "straight"], default=None,
+                    help="straight (the default without --power-cut): key generation to its end, no banner, no cut "
+                         "asked for; both (the default with --power-cut): run, expect a power cut during the work, "
+                         "wait for the replug, resume; begin (needs --power-cut): stop when the link dies (or the "
+                         "key is done); resume: continue what a saved run left")
     ap.add_argument("--m4-idle-stop", action="store_true",
                     help="tests only: stop after --m4-cut slices with the app idle (does NOT exercise a cut during work)")
     ap.add_argument("--m5", choices=["before", "after"], default="before")
@@ -512,11 +679,17 @@ def main(argv=None):
     args = ap.parse_args(argv)
     todo = [m.strip().upper() for m in args.only.split(",") if m.strip()]
     assert all(m in ALL for m in todo), f"--only takes {ALL}"
-
-    vec = json.loads(VECTORS.read_text())["key"]
-    seed, epoch, vec_pk = bytes.fromhex(vec["seed"]), vec["epoch"], bytes.fromhex(vec["public_key"])
-    out_path = REPO / args.out if not pathlib.Path(args.out).is_absolute() else pathlib.Path(args.out)
-    res = json.loads(out_path.read_text()) if out_path.exists() else {}
+    if args.m1_max_s > M1_MAX_S:
+        raise SystemExit(f"--m1-max-s {args.m1_max_s:g}: the longest probe is {M1_MAX_S:g} s; {M1_NOTE_64S}")
+    if args.m4_phase is None:
+        args.m4_phase = "both" if args.power_cut else "straight"
+    if args.m4_phase in ("both", "begin") and not (args.power_cut or args.m4_idle_stop):
+        raise SystemExit(f"--m4-phase {args.m4_phase} asks for a power cut during the work: it is opt-in, add --power-cut "
+                         "(and read its warning); without it M4 runs the key generation to its end (--m4-phase straight)")
+    if args.m4_phase == "resume" and not (args.power_cut or args.m4_idle_stop):
+        raise SystemExit("--m4-phase resume continues a key generation after the opt-in power cut: add --power-cut. "
+                         "Without it nothing is resumed: a run that stopped on an error is an abnormal sign "
+                         "(DEVICE-SESSION.md, 'At the first abnormal sign')")
 
     transport, kind = connect(args)
     name, version = transport.running_app()
@@ -525,109 +698,167 @@ def main(argv=None):
                          "build: scripts/load.sh test installs and opens it (dist/leansphincs-poc-test.apdu)")
     app = PocApp(transport)
     info = app.info()
+    if tuple(int(x) for x in info["version"].split(".")) < (0, 2, 1):
+        raise SystemExit(f"this app is version {info['version']}: it predates the caps of 2026-11-11 (a BENCH count or a "
+                         "step budget is not bounded by the app). Send it nothing more; delete it and load the current "
+                         "dist/leansphincs-poc-test.apdu with scripts/load.sh test (SAFETY.md)")
     if not info["test_mode"]:
         raise SystemExit("this app is not a test build: load dist/leansphincs-poc-test.apdu (scripts/load.sh test)")
+    # The build's permutation (BENCH 34, no computation): it sets the app's caps (v3 builds: 3/2 of the
+    # second version's unit costs, poc_app.bench_count_max). A 0.2.1 build has no mode 34: 2.
+    keccak_perm = app.detect_perm()
+    # The app's secret layout (SPEC 3.4) picks the vector key, the reference's layout, the modelled law
+    # and, unless --out names another file, the result file: a layout-3 app never merges into the
+    # layout-2 results.
+    layout = info["params"]["secret_layout"]
+    vec = json.loads((VECTORS_L3 if layout == 3 else VECTORS).read_text())["key"]
+    assert vec["layout"] == layout, f"no vector key for secret layout {layout}"
+    seed, epoch, vec_pk = bytes.fromhex(vec["seed"]), vec["epoch"], bytes.fromhex(vec["public_key"])
+    if layout == 3:
+        for k in LAW_S1023:
+            LAW_S1023[k] -= LAYOUT3_SAVED
+        if args.out == DEFAULT_OUT:
+            args.out = DEFAULT_OUT_L3
+    out_path = REPO / args.out if not pathlib.Path(args.out).is_absolute() else pathlib.Path(args.out)
+    res = json.loads(out_path.read_text()) if out_path.exists() else {}
     rtt = statistics.median(app.nop() for _ in range(30))
     if "meta" in res:   # earlier invocations (an M4 resume, M5 after) keep their own record
         res.setdefault("meta_earlier_runs", []).append(res["meta"])
     res["meta"] = {}
     res["meta"].update({
         "date": datetime.datetime.now().isoformat(timespec="seconds"), "transport": kind, "app": name,
-        "app_version": version, "info": info, "round_trip_ms": rtt * 1e3,
+        "app_version": version, "info": info, "keccak_perm": keccak_perm, "round_trip_ms": rtt * 1e3,
         "budgets": {"sign_p99_s": BUDGET_P99_S, "sign_hard_s": BUDGET_HARD_S, "keygen_s": BUDGET_KEYGEN_S},
         "measured": kind == "usb"})
-    print(f"{name} {version} over {kind}; round trip {rtt * 1e3:.2f} ms; INFO {info}")
+    print(f"{name} {version} over {kind}; KECCAK_PERM {keccak_perm} (2 second version, 3 v3a, 4 v3b); "
+          f"round trip {rtt * 1e3:.2f} ms; INFO {info}")
 
     def save():
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(res, indent=1) + "\n")
 
-    for m in [x for x in ALL if x in todo]:
-        print(f"== {m}")
-        if m == "M0":
-            res["M0"] = m0(app, rtt)
-        elif m == "M2":
-            res["M2"] = m2(app, rtt)
-        elif m == "M4":
-            part = res.setdefault("M4", {})
-            cut = False
-            if args.m4_phase != "resume":
-                straight = args.m4_phase == "straight"
-                if not straight and not args.m4_idle_stop:
-                    print(f"  M4 after {args.m4_cut} slices the script prints CUT POWER NOW; cut while the device works")
-                cut = m4_begin(app, rtt, seed, epoch, part, save)
-                if not cut:
-                    cut = m4_steps(app, rtt, part, save, None if straight else args.m4_cut, args.m4_idle_stop)
-                print(f"  M4 {len(part['apdus'])} slices answered, next kept leaf {part['next_rank']}"
-                      f"{' (the link died: power cut)' if cut else ''}")
-            if args.m4_phase == "both" and cut:
-                try:
-                    transport.close()
-                except Exception:
-                    pass
-                transport = wait_for_replug(args)
-                app = PocApp(transport)
-            if args.m4_phase == "begin" and (cut or part.get("idle_stop")):
-                print(f"  M4 saved in {out_path}; after the replug run: --only M4 --m4-phase resume")
-                if cut:
-                    print(f"wrote {out_path}")
-                    return res
-            else:
-                r4 = m4_resume(app, rtt, part, vec_pk, save, seed, epoch)
-                print(f"  M4 key generation: {r4['n_apdus']} answered APDUs, {r4['permutations']:,} permutations, "
-                      f"{r4['seconds_total']:.1f} s, public key = the vector's; power cut: {r4['power_cut']}; "
-                      f"resumed at the checkpoint: {r4.get('resume', {}).get('resumed_at_checkpoint', 'no cut')}")
-        elif m == "M3":
-            if app.info()["key_status"] != 2 or app.pubkey() != vec_pk:
-                print("  M3 needs the vector key: generating it (no cut)")
-                tmp = {}
-                m4_begin(app, rtt, seed, epoch, tmp, lambda: None)
-                m4_steps(app, rtt, tmp, lambda: None)
-                assert app.pubkey() == vec_pk
-            key = None
-            if not args.no_replay:
-                print("  M3 the reference generates the same key (a few seconds) ...")
-                key, _ = ref.make_key(seed, epoch)
-                assert key.pk_bytes() == vec_pk
-            res["M3"] = m3(app, rtt, args.sigs, vec_pk, key)
-            d = res["M3"]["seconds"]
-            print(f"  M3 {d['n']} signatures at s = 1,023: mean {d['mean']:.2f} s, p50 {d['p50']:.2f}, p95 {d['p95']:.2f}, "
-                  f"p99 {d['p99']:.2f}, max {d['max']:.2f}; over 32 s: {res['M3']['over_32_s']}, over 35 s: "
-                  f"{res['M3']['over_35_s']}; rate in signing {res['M3']['rate_in_signing_per_second']:,.0f}/s")
-            if "M0" in res:
-                res["M0"]["rate_in_signing_per_second"] = res["M3"]["rate_in_signing_per_second"]
-                res["M0"]["rate_per_stage_per_second"] = res["M3"]["rate_per_stage_per_second"]
-        elif m == "M5":
-            m5 = res.setdefault("M5", {})
-            m5[args.m5] = m5_snapshot(app)
-            if args.m5 == "before":
-                m5.pop("after", None)
-                m5.pop("verdict", None)
-                print("  M5 the key and the state are recorded; the instructions come at the very end")
-            else:
-                m5["verdict"] = m5_verdict(m5.get("before", {}), m5["after"])
-                print(f"  M5 verdict: {m5['verdict']}")
-        elif m == "M1":
-            rate = (res.get("M0", {}).get("keccak_f", {}) or {}).get("per_second") or 5800.0
-            res["M1"] = m1(app, rtt, rate, args.m1_max_s)
-            if "M5" in todo and args.m5 == "before":
-                # M1 ran after the M5 snapshot: take it again (BENCH does not touch the signer's
-                # storage, so it must be the same) so that nothing lies between it and the reinstall.
-                try:
-                    again = m5_snapshot(app)
-                    res["M5"]["unchanged_by_M1"] = again == res["M5"]["before"]
-                    res["M5"]["before"] = again
-                except Exception as e:  # a failed M1 probe may have killed the link
-                    res["M5"]["unchanged_by_M1"] = f"not read again: {type(e).__name__}"
-        save()
+    m = None
+    try:
+        res.pop("stopped", None)
+        for m in [x for x in ALL if x in todo]:
+            transport, app = run_step(m, args, res, save, app, transport, rtt, kind, seed, epoch, vec_pk, layout,
+                                      out_path, todo)
+            if transport is None:   # M4 --m4-phase begin: the cut ended the run
+                return res
+    except BaseException as e:
+        # STOP AT THE FIRST ERROR: save what was measured and where it stopped, send nothing more
+        # (no INFO, no close handshake), exit non-zero.
+        traceback.print_exc()
+        res["stopped"] = {"step": m, "error": f"{type(e).__name__}: {e}",
+                          "date": datetime.datetime.now().isoformat(timespec="seconds")}
+        try:
+            save()
+        except Exception as e2:  # noqa: BLE001 - the stop is reported whatever happens to the file
+            print(f"  (could not save {out_path}: {e2})")
+        print(f"\nSTOP: {m} failed: {type(e).__name__}: {e}\nNothing more was sent. Results so far: {out_path}", flush=True)
+        if isinstance(e, (KeyboardInterrupt, SystemExit)):
+            raise
+        raise SystemExit(f"STOP in {m}: {type(e).__name__}: {e}") from e
     try:
         transport.close()
-    except Exception:  # after a failed M1 probe the link may be gone
+    except Exception:  # noqa: BLE001 - closing the host's handle after a successful run
         pass
     print(f"wrote {out_path}")
     if "M5" in todo and args.m5 == "before":
         print(M5_INSTRUCTIONS)   # last, so that nothing else runs between the snapshot and the reinstall
     return res
+
+
+def run_step(m, args, res, save, app, transport, rtt, kind, seed, epoch, vec_pk, layout, out_path, todo):
+    """One measurement; every exception propagates to main(), which saves and stops."""
+    print(f"== {m}", flush=True)
+    if m == "M0":
+        res["M0"] = {}
+        m0(app, rtt, out=res["M0"])
+    elif m == "M2":
+        res["M2"] = m2(app, rtt)
+    elif m == "M4":
+        part = res.setdefault("M4", {})
+        cut = False
+        if args.m4_phase != "resume":
+            straight = args.m4_phase == "straight"
+            if not straight and not args.m4_idle_stop:
+                print(M4_WARNING)
+                if kind == "usb" and sys.stdin.isatty():
+                    if input("  Type CUT to go on with the power-cut test, anything else to run M4 without a cut: ").strip() != "CUT":
+                        straight = True
+                        args.m4_phase = "straight"
+            if straight:
+                print("  M4 key generation to its end, slice by slice; NO power cut is asked for (opt-in: --power-cut)")
+            else:
+                print(f"  M4 after {args.m4_cut} slices the script prints CUT POWER NOW; cut while the device works")
+            cut = m4_begin(app, rtt, seed, epoch, part, save)   # any error here stops the script
+            if not cut:
+                # Without --power-cut a dead link raises (the script stops; nothing is resumed).
+                cut = m4_steps(app, rtt, part, save, None if straight else args.m4_cut, args.m4_idle_stop,
+                               cut_expected=not straight and args.power_cut)
+            print(f"  M4 {len(part['apdus'])} slices answered, next kept leaf {part['next_rank']}"
+                  f"{' (the link died: power cut)' if cut else ''}")
+        if args.m4_phase == "both" and cut:
+            try:
+                transport.close()
+            except Exception:
+                pass
+            transport = wait_for_replug(args)
+            app = PocApp(transport)
+            app.detect_perm()
+        if args.m4_phase == "begin" and (cut or part.get("idle_stop")):
+            print(f"  M4 saved in {out_path}; after the replug run: --only M4 --power-cut --m4-phase resume")
+            if cut:
+                print(f"wrote {out_path}")
+                return None, None
+        else:
+            r4 = m4_resume(app, rtt, part, vec_pk, save, seed, epoch)
+            print(f"  M4 key generation: {r4['n_apdus']} answered APDUs, {r4['permutations']:,} permutations, "
+                  f"{r4['seconds_total']:.1f} s, public key = the vector's; power cut: {r4['power_cut']}; "
+                  f"resumed at the checkpoint: {r4.get('resume', {}).get('resumed_at_checkpoint', 'no cut')}")
+    elif m == "M3":
+        if app.info()["key_status"] != 2 or app.pubkey() != vec_pk:
+            print("  M3 needs the vector key: generating it (no cut)")
+            tmp = {}
+            m4_begin(app, rtt, seed, epoch, tmp, lambda: None)
+            m4_steps(app, rtt, tmp, lambda: None)
+            assert app.pubkey() == vec_pk
+        key = None
+        if not args.no_replay:
+            print("  M3 the reference generates the same key (a few seconds) ...")
+            key, _ = ref.make_key(seed, epoch, layout)
+            assert key.pk_bytes() == vec_pk
+        res["M3"] = m3(app, rtt, args.sigs, vec_pk, key)
+        d = res["M3"]["seconds"]
+        print(f"  M3 {d['n']} signatures at s = 1,023: mean {d['mean']:.2f} s, p50 {d['p50']:.2f}, p95 {d['p95']:.2f}, "
+              f"p99 {d['p99']:.2f}, max {d['max']:.2f}; over 32 s: {res['M3']['over_32_s']}, over 35 s: "
+              f"{res['M3']['over_35_s']}; rate in signing {res['M3']['rate_in_signing_per_second']:,.0f}/s")
+        if "M0" in res:
+            res["M0"]["rate_in_signing_per_second"] = res["M3"]["rate_in_signing_per_second"]
+            res["M0"]["rate_per_stage_per_second"] = res["M3"]["rate_per_stage_per_second"]
+    elif m == "M5":
+        m5 = res.setdefault("M5", {})
+        m5[args.m5] = m5_snapshot(app)
+        if args.m5 == "before":
+            m5.pop("after", None)
+            m5.pop("verdict", None)
+            print("  M5 the key and the state are recorded; the instructions come at the very end")
+        else:
+            m5["verdict"] = m5_verdict(m5.get("before", {}), m5["after"])
+            print(f"  M5 verdict: {m5['verdict']}")
+    elif m == "M1":
+        rate = (res.get("M0", {}).get("keccak_f", {}) or {}).get("per_second") or 5800.0
+        res["M1"] = {}
+        m1(app, rtt, rate, args.m1_max_s, out=res["M1"])   # a failed probe raises: the script stops
+        if "M5" in todo and args.m5 == "before":
+            # M1 ran after the M5 snapshot: take it again (BENCH does not touch the signer's
+            # storage, so it must be the same) so that nothing lies between it and the reinstall.
+            again = m5_snapshot(app)
+            res["M5"]["unchanged_by_M1"] = again == res["M5"]["before"]
+            res["M5"]["before"] = again
+    save()
+    return transport, app
 
 
 if __name__ == "__main__":
