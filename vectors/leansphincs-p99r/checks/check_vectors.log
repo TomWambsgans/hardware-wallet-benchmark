@@ -1,0 +1,14 @@
+  s0: OK
+  s1: OK
+  s2: OK
+  s512: OK
+  s512_never_reuse: OK
+  s1023b: OK
+  s1022: OK
+  s1023: OK
+  s1023_tagless_skip: OK
+  s1023_reuse_tagged: OK
+  s1023_reuse_fors_fault: refused, OK
+  s1023_reuse_skip_counter: refused, OK
+  refusal at the cap: OK
+vectors OK

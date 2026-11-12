@@ -21,8 +21,51 @@ void keccak_setup(void) {
     memcpy(g_rc, keccak_rc, sizeof(g_rc));
 }
 
+// keccak_v2_thumb2.S (scripts/gen_asm.py): the same round, an input that is only read.
+void keccakf1600_v2_asm(uint32_t s[50], const uint32_t *rc);
+void keccakf1600_v2_from_asm(uint32_t dst[50], const uint32_t *rc, const uint32_t src[50]);
+void keccak_wipe_asm(uint32_t *p, uint32_t words);
+void keccak_stack_wipe_asm(uint32_t words);
+
+#if KECCAK_PERM == 2
+void keccak_permute(uint32_t s[50]) {
+    keccakf1600_v2_asm(s, g_rc);
+}
+
+void keccak_permute_from(uint32_t out[50], const uint32_t in[50]) {
+    keccakf1600_v2_from_asm(out, g_rc, in);
+}
+#else
 void keccak_permute(uint32_t s[50]) {
     keccakf1600_asm(s, g_rc);
+}
+
+void keccak_permute_from(uint32_t out[50], const uint32_t in[50]) {
+    if (out != in) {
+        for (uint32_t i = 0; i < 50; i++) {
+            out[i] = in[i];
+        }
+    }
+    keccakf1600_asm(out, g_rc);
+}
+#endif
+
+void keccak_permute_variant(uint32_t s[50], uint32_t variant) {
+    if (variant == 1) {
+        keccakf1600_asm(s, g_rc);
+    } else {
+        keccakf1600_v2_asm(s, g_rc);
+    }
+}
+
+void keccak_wipe(uint32_t *p, uint32_t words) {
+    keccak_wipe_asm(p, words);
+}
+
+// The permutation's frame is 288 bytes (36 of saved registers, 252 of its own), a wrapper's at
+// most 16 more: 96 words below the caller's stack pointer cover them.
+void keccak_stack_wipe(void) {
+    keccak_stack_wipe_asm(96);
 }
 
 void keccak256_oneblock16(uint32_t out[4], const uint32_t block[16], uint32_t len) {
@@ -135,6 +178,27 @@ void keccak_permute(uint32_t s[50]) {
     }
     memcpy(s, a, sizeof(a));
 }
+
+void keccak_permute_from(uint32_t out[50], const uint32_t in[50]) {
+    if (out != in) {
+        memcpy(out, in, 200);
+    }
+    keccak_permute(out);
+}
+
+void keccak_permute_variant(uint32_t s[50], uint32_t variant) {
+    (void) variant;
+    keccak_permute(s);
+}
+
+void keccak_wipe(uint32_t *p, uint32_t words) {
+    volatile uint32_t *v = p;
+    while (words-- > 0) {
+        *v++ = 0;
+    }
+}
+
+void keccak_stack_wipe(void) {}
 
 void keccak_absorb(uint32_t s[50], const uint32_t *in, uint32_t n_words) {
     for (uint32_t i = 0; i < n_words; i++) {

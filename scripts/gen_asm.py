@@ -46,6 +46,20 @@ Keccak-f[1600] (keccak_thumb2.S):
   column parities (ldm and loads), its D words (6 kept in r8-r12/lr, the rest in a stack
   table), then per row half: 5 words loaded, XORed with D, rotated, chi'd in r2-r7 and
   stored. Row order and D reloads come from an exhaustive search (7 reloads a round).
+
+Keccak-f[1600], second version (keccak_v2_thumb2.S; the first stays as it was):
+  void keccakf1600_v2_asm(uint32_t s[50], const uint32_t rc[48])
+  void keccakf1600_v2_from_asm(uint32_t dst[50], const uint32_t rc[48], const uint32_t src[50])
+      -- dst = Keccak-f(src); src is only read (dst may be src). The same round; the loop
+      tail swaps the two states with one XOR (dst ^ stack copy, kept in the frame), so the
+      first round can read from anywhere: a single-block hash permutes a prepared input
+      state without copying it. Round 0 reads src and writes the stack copy, 24 rounds
+      end in dst. The round-constant pointer is advanced once a round and row half (0, 1)
+      comes last, so the pointer is in a register at the end test (2 instructions a round
+      fewer than the first version: 414 against 416).
+  void keccak_wipe_asm(uint32_t *p, uint32_t words)        -- zeroes words (a multiple of 3)
+  void keccak_stack_wipe_asm(uint32_t words)               -- the same, just below sp: what
+      a permutation that handled a secret left in its dead frame
 """
 
 import pathlib
@@ -423,6 +437,9 @@ def keccak_source(X: int, Y: int, h: int):
 # words into the 6 registers that hold them (exhaustive search; (0, 0) before (0, 1) for
 # the round constant pointer).
 KECCAK_ROW_ORDER = [(1, 1), (2, 0), (0, 0), (3, 1), (4, 0), (0, 1), (2, 1), (3, 0), (1, 0), (4, 1)]
+# The second version's order: also 7 reloads and 6 stores, with (0, 1) last, so that the
+# round-constant pointer it loads is still in a register at the loop's end test.
+KECCAK_ROW_ORDER_V2 = [(4, 0), (3, 1), (2, 0), (1, 1), (0, 0), (3, 0), (4, 1), (2, 1), (1, 0), (0, 1)]
 LOW = {f"r{i}" for i in range(8)}
 
 
@@ -461,20 +478,33 @@ def schedule(ops: list[Op]) -> list[str]:
     return out
 
 
-def gen_keccakf() -> list[str]:
+def gen_keccakf(v2: bool = False) -> list[str]:
     RS, RD = "r0", "r1"  # this round's source and destination states (swapped each round)
     # Frame: D table (10 words, word 2x + h) at 0, round-constant pointer at 40, its end at
-    # 44, the second state at 48. 36 + 252 keeps sp 8-aligned.
-    DT, RCP, RCEND, BUF, FRAME = 0, 40, 44, 48, 252
-    name = "keccakf1600_asm"
-    out = function(name)
+    # 44, the second state at 48 (v2: dst ^ second state at 248). 36 + 252 keeps sp 8-aligned.
+    DT, RCP, RCEND, BUF, XOR, FRAME = 0, 40, 44, 48, 248, 252
+    name = "keccakf1600_v2_from_asm" if v2 else "keccakf1600_asm"
+    if v2:
+        out = function("keccakf1600_v2_asm")
+        out.append("    mov r2, r0")               # in place: src = dst; falls through
+        out += function(name)
+    else:
+        out = function(name)
     e = out.append
     e("    push {r4-r11, lr}")
     e(f"    sub sp, sp, #{FRAME}")
     e(f"    str r1, [sp, #{RCP}]")
-    e("    add r2, r1, #192")
-    e(f"    str r2, [sp, #{RCEND}]")
-    e(f"    add {RD}, sp, #{BUF}")
+    if v2:
+        e("    add r3, r1, #192")
+        e(f"    str r3, [sp, #{RCEND}]")
+        e(f"    add {RD}, sp, #{BUF}")
+        e(f"    eor r3, r0, {RD}")
+        e(f"    str r3, [sp, #{XOR}]")
+        e(f"    mov {RS}, r2")
+    else:
+        e("    add r2, r1, #192")
+        e(f"    str r2, [sp, #{RCEND}]")
+        e(f"    add {RD}, sp, #{BUF}")
     e("1:")
 
     # Theta: column parities C (word 2x + h) from the 5 rows: row 0 with one ldm, the
@@ -490,8 +520,9 @@ def gen_keccakf() -> list[str]:
 
     # The D accesses of the rows, in order, and which D words stay in registers (Belady:
     # the first 6 distinct, then evict the one needed farthest ahead) or go to the table.
+    row_order = KECCAK_ROW_ORDER_V2 if v2 else KECCAK_ROW_ORDER
     seq = []
-    for Y, h in KECCAK_ROW_ORDER:
+    for Y, h in row_order:
         for X in range(5):
             i, sh, _ = keccak_source(X, Y, h)
             seq.append(2 * (i % 5) + sh)
@@ -556,8 +587,9 @@ def gen_keccakf() -> list[str]:
     assert sorted(free) == sorted(f"r{i}" for i in range(2, 8))
     B, T = ["r2", "r3", "r4", "r5", "r6"], "r7"
 
+    assert sum(v is not None for v in plan) == 7 and len(tabled) == 6  # D reloads, D stores a round
     ops, k = [], 0
-    for Y, h in KECCAK_ROW_ORDER:
+    for Y, h in row_order:
         for X in range(5):
             i, sh, rot = keccak_source(X, Y, h)
             item = seq[k]
@@ -578,18 +610,37 @@ def gen_keccakf() -> list[str]:
                 # Iota: the round constant's half, through B3/B4 (dead after X = 3, 4).
                 p, rc = B[3], B[4]
                 ops.append(Op(f"    ldr {p}, [sp, #{RCP}]", [p], ["sp"], "sp", True))
-                ops.append(Op(f"    ldr {rc}, [{p}], #4", [rc, p], [p], "rc", True))
-                ops.append(Op(f"    str {p}, [sp, #{RCP}]", [], [p, "sp"], "sp"))
+                if v2 and h == 0:
+                    # v2: the pointer moves once a round, here ((0, 0) comes before (0, 1)).
+                    ops.append(Op(f"    ldr {rc}, [{p}], #8", [rc, p], [p], "rc", True))
+                    ops.append(Op(f"    str {p}, [sp, #{RCP}]", [], [p, "sp"], "sp"))
+                elif v2:
+                    ops.append(Op(f"    ldr {rc}, [{p}, #-4]", [rc], [p], "rc", True))
+                else:
+                    ops.append(Op(f"    ldr {rc}, [{p}], #4", [rc, p], [p], "rc", True))
+                    ops.append(Op(f"    str {p}, [sp, #{RCP}]", [], [p, "sp"], "sp"))
                 ops.append(Op(alu("eor", T, T, rc), [T], [T, rc]))
             ops.append(Op(f"    str {T}, [{RD}, #{4 * (2 * (X + 5 * Y) + h)}]", [], [T, RD], "rd"))
     # Next round: swap the states; stop after the last round constant.
-    ops.append(Op(f"    ldr {T}, [sp, #{RCP}]", [T], ["sp"], "sp", True))
+    if not v2:
+        ops.append(Op(f"    ldr {T}, [sp, #{RCP}]", [T], ["sp"], "sp", True))
     ops.append(Op(f"    ldr {B[0]}, [sp, #{RCEND}]", [B[0]], ["sp"], "sp", True))
-    ops.append(Op(f"    mov {B[1]}, {RS}", [B[1]], [RS]))
-    ops.append(Op(f"    mov {RS}, {RD}", [RS], [RD]))
-    ops.append(Op(f"    mov {RD}, {B[1]}", [RD], [B[1]]))
+    if v2:
+        # The next source is this destination; the next destination is the other of
+        # {dst, stack copy}: this destination ^ (dst ^ stack copy).
+        ops.append(Op(f"    ldr {B[1]}, [sp, #{XOR}]", [B[1]], ["sp"], "sp", True))
+        ops.append(Op(f"    mov {RS}, {RD}", [RS], [RD]))
+        ops.append(Op(alu("eor", RD, RD, B[1]), [RD], [RD, B[1]]))
+    else:
+        ops.append(Op(f"    mov {B[1]}, {RS}", [B[1]], [RS]))
+        ops.append(Op(f"    mov {RS}, {RD}", [RS], [RD]))
+        ops.append(Op(f"    mov {RD}, {B[1]}", [RD], [B[1]]))
     out.extend(schedule(ops))
-    e(f"    cmp {T}, {B[0]}")
+    if v2:
+        assert row_order[-1] == (0, 1)  # B[3] still holds the round-constant pointer
+        e(f"    cmp {B[3]}, {B[0]}")
+    else:
+        e(f"    cmp {T}, {B[0]}")
     e("    bne 1b")
     e(f"    add sp, sp, #{FRAME}")
     e("    pop {r4-r11, pc}")
@@ -737,6 +788,32 @@ def gen_keccak_chain() -> list[str]:
     return out
 
 
+def gen_keccak_wipe() -> list[str]:
+    """keccak_stack_wipe_asm(words): zeroes `words` words (a multiple of 3) just below sp;
+    keccak_wipe_asm(p, words): the same from p. Three words a store."""
+    out = function("keccak_stack_wipe_asm")
+    e = out.append
+    e("    mov r1, r0")
+    e("    sub r0, sp, r0, lsl #2")       # falls through
+    out += function("keccak_wipe_asm")
+    e = out.append
+    e("    add r12, r0, r1, lsl #2")
+    e("    movs r1, #0")
+    e("    movs r2, #0")
+    e("    movs r3, #0")
+    e("1:")
+    e("    stmia r0!, {r1, r2, r3}")
+    e("    cmp r0, r12")
+    e("    bne 1b")
+    e("    bx lr")
+    e("    .size keccak_wipe_asm, . - keccak_wipe_asm")
+    return out
+
+
+def keccak_v2_file() -> str:
+    return "\n".join([HEADER] + gen_keccakf(v2=True) + [""] + gen_keccak_wipe()) + "\n"
+
+
 def keccak_file() -> str:
     out = [HEADER, "    .global keccak_rc", "    .p2align 2", "keccak_rc:"]
     for rc in keccak_rc64():
@@ -745,7 +822,10 @@ def keccak_file() -> str:
 
 
 if __name__ == "__main__":
-    (OUT / "blake2s_thumb2.S").write_text(blake2s_file())
-    (OUT / "sha256_thumb2.S").write_text(sha256_file())
-    (OUT / "keccak_thumb2.S").write_text(keccak_file())
-    print("wrote", *(OUT / f"{h}_thumb2.S" for h in ("blake2s", "sha256", "keccak")))
+    import sys
+    files = {"keccak": keccak_file(), "keccak_v2": keccak_v2_file()}
+    if "--all" in sys.argv:  # the base app's other hashes (not part of the leanSPHINCS app)
+        files.update({"blake2s": blake2s_file(), "sha256": sha256_file()})
+    for h, text in files.items():
+        (OUT / f"{h}_thumb2.S").write_text(text)
+    print("wrote", *(OUT / f"{h}_thumb2.S" for h in files))

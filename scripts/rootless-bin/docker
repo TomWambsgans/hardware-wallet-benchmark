@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# A stand-in for `docker run` where there is no Docker daemon: put this directory first in PATH
+# and the repository's Docker scripts (scripts/build.sh, tests/emu/build.sh) run unchanged.
+# The image is pulled with curl and unpacked under env/ (scripts/oci-pull.sh); the command runs
+# in a user namespace (scripts/in-rootfs.sh).
+#
+# Supported: docker run [--rm] [-i] [-t] [-u user] [-v host:guest]... [-w dir] [-e NAME=value]... IMAGE cmd [args]
+# -u is ignored: inside, the caller is uid 0 and its files appear owned by root.
+# IMAGE is ghcr.io/<repository>@sha256:<digest> or ghcr.io/<repository>:<tag>.
+set -euo pipefail
+
+SCRIPTS="$(cd "$(dirname "$0")/.." && pwd)"
+ENVDIR="${LEDGER_POC_ENV:-$(cd "$SCRIPTS/.." && pwd)/env}"
+PINNED_DIGEST="sha256:442b6fa0407e243333a1be723f6d817c775ac78db198b56f63b833acf0930160"  # scripts/build.sh
+
+[ "${1:-}" = run ] || { echo "docker (rootless stand-in): only 'docker run' is supported" >&2; exit 125; }
+shift
+ARGS=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --rm|-i|-t|-it) shift ;;
+        -u|--user) shift 2 ;;
+        -v|--volume) ARGS+=(-b "$2"); shift 2 ;;
+        -w|--workdir) ARGS+=(-w "$2"); shift 2 ;;
+        -e|--env) case "$2" in *=*) ARGS+=(-e "$2") ;; *) ARGS+=(-e "$2=${!2-}") ;; esac; shift 2 ;;
+        -*) echo "docker (rootless stand-in): unsupported option $1" >&2; exit 125 ;;
+        *) break ;;
+    esac
+done
+[ $# -ge 2 ] || { echo "docker (rootless stand-in): need IMAGE and a command" >&2; exit 125; }
+IMAGE="$1"; shift
+
+case "$IMAGE" in
+    ghcr.io/*@sha256:*) REPO="${IMAGE#ghcr.io/}"; REF="sha256:${REPO##*@sha256:}"; REPO="${REPO%@sha256:*}" ;;
+    ghcr.io/*:*) REPO="${IMAGE#ghcr.io/}"; REF="${REPO##*:}"; REPO="${REPO%:*}" ;;
+    *) echo "docker (rootless stand-in): only ghcr.io images are supported, got $IMAGE" >&2; exit 125 ;;
+esac
+if [ "$REF" = "$PINNED_DIGEST" ]; then
+    DIR="$ENVDIR/builder"
+else
+    DIR="$ENVDIR/images/$(printf '%s' "$REPO@$REF" | tr -c 'A-Za-z0-9._-' '_')"
+fi
+"$SCRIPTS/oci-pull.sh" "$REPO" "$REF" "$DIR" >&2
+exec "$SCRIPTS/in-rootfs.sh" "$DIR" "${ARGS[@]+"${ARGS[@]}"}" -- "$@"

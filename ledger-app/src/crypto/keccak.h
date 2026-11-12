@@ -29,3 +29,122 @@ void keccak256_chain16(uint32_t v[4], const uint32_t block[16], uint32_t p, uint
 
 // Copies the assembly's round constants to RAM (loads from flash are slower). Device only; a no-op elsewhere.
 void keccak_setup(void);
+
+// ---- Additions for the single-block fast paths (ls_hash_fast.c) ----
+//
+// KECCAK_PERM selects the device's Keccak-f at build time: 2 (default) is keccak_v2_thumb2.S,
+// which can read its input from another state; 1 is the base app's keccakf1600_asm
+// (keccak_thumb2.S), in front of which keccak_permute_from copies the input. Both are always
+// linked (the benchmark times both); host builds have the portable C only.
+#ifndef KECCAK_PERM
+#define KECCAK_PERM 2
+#endif
+
+// out = Keccak-f(in). in is only read (out may be in).
+void keccak_permute_from(uint32_t out[50], const uint32_t in[50]);
+
+// Zeroes `words` words at p (a multiple of 3 on the device), in a way the compiler cannot drop.
+void keccak_wipe(uint32_t *p, uint32_t words);
+
+// Zeroes the stack that the permutation called just before, from the same function, left
+// below the caller's frame (its second state and theta table: they determine the input).
+// Device only (the assembly's frame is known: 288 bytes; 384 are cleared); a no-op elsewhere.
+void keccak_stack_wipe(void);
+
+// The bare permutations by number, for benchmarks: 1 the base's, 2 the second version. Elsewhere both are the C one.
+void keccak_permute_variant(uint32_t s[50], uint32_t variant);
+
+// A lane (8 input or output bytes) as its two little-endian words, in and out of a state in
+// this platform's representation. s may be a state or any array of whole lanes.
+#if defined(__thumb2__)
+#define KECCAK_INTERLEAVED 1
+
+// Even bits of x to the low half, odd bits to the high half.
+static inline uint32_t keccak_unzip32(uint32_t x) {
+    uint32_t t;
+    t = (x ^ (x >> 1)) & 0x22222222u, x ^= t ^ (t << 1);
+    t = (x ^ (x >> 2)) & 0x0C0C0C0Cu, x ^= t ^ (t << 2);
+    t = (x ^ (x >> 4)) & 0x00F000F0u, x ^= t ^ (t << 4);
+    t = (x ^ (x >> 8)) & 0x0000FF00u, x ^= t ^ (t << 8);
+    return x;
+}
+
+static inline uint32_t keccak_zip32(uint32_t x) {
+    uint32_t t;
+    t = (x ^ (x >> 8)) & 0x0000FF00u, x ^= t ^ (t << 8);
+    t = (x ^ (x >> 4)) & 0x00F000F0u, x ^= t ^ (t << 4);
+    t = (x ^ (x >> 2)) & 0x0C0C0C0Cu, x ^= t ^ (t << 2);
+    t = (x ^ (x >> 1)) & 0x22222222u, x ^= t ^ (t << 1);
+    return x;
+}
+
+// The low word of a lane (its bytes 0..3), the high word untouched.
+static inline void keccak_lane_set_lo(uint32_t *s, uint32_t lane, uint32_t lo) {
+    uint32_t u = keccak_unzip32(lo);
+    s[2 * lane] = (s[2 * lane] & 0xFFFF0000u) | (u & 0xFFFFu);
+    s[2 * lane + 1] = (s[2 * lane + 1] & 0xFFFF0000u) | (u >> 16);
+}
+
+static inline void keccak_lane_set_hi(uint32_t *s, uint32_t lane, uint32_t hi) {
+    uint32_t u = keccak_unzip32(hi);
+    s[2 * lane] = (s[2 * lane] & 0xFFFFu) | (u << 16);
+    s[2 * lane + 1] = (s[2 * lane + 1] & 0xFFFFu) | (u & 0xFFFF0000u);
+}
+
+static inline void keccak_lane_set(uint32_t *s, uint32_t lane, uint32_t lo, uint32_t hi) {
+    uint32_t a = keccak_unzip32(lo), b = keccak_unzip32(hi);
+    s[2 * lane] = (a & 0xFFFFu) | (b << 16);
+    s[2 * lane + 1] = (a >> 16) | (b & 0xFFFF0000u);
+}
+
+static inline uint32_t keccak_lane_get_lo(const uint32_t *s, uint32_t lane) {
+    return keccak_zip32((s[2 * lane] & 0xFFFFu) | (s[2 * lane + 1] << 16));
+}
+
+static inline uint32_t keccak_lane_get_hi(const uint32_t *s, uint32_t lane) {
+    return keccak_zip32((s[2 * lane] >> 16) | (s[2 * lane + 1] & 0xFFFF0000u));
+}
+
+// Byte i of the lanes at s, without converting its neighbours.
+static inline uint32_t keccak_get_byte(const uint32_t *s, uint32_t i) {
+    uint32_t e = (s[2 * (i / 8)] >> (4 * (i % 8))) & 15u;
+    uint32_t o = (s[2 * (i / 8) + 1] >> (4 * (i % 8))) & 15u;
+    uint32_t x = e | (o << 8);            // each nibble's bits spread to every other bit
+    x = (x | (x << 2)) & 0x3333u;
+    x = (x | (x << 1)) & 0x5555u;
+    return (x & 0xFFu) | (x >> 7);
+}
+
+// The words holding a lane's even bits and its odd bits (in a word's own bit order, not the lane's).
+#define KECCAK_LANE_EVEN(s, lane) ((s)[2 * (lane)])
+#define KECCAK_LANE_ODD(s, lane)  ((s)[2 * (lane) + 1])
+
+#else
+#define KECCAK_INTERLEAVED 0
+
+static inline void keccak_lane_set_lo(uint32_t *s, uint32_t lane, uint32_t lo) {
+    s[2 * lane] = lo;
+}
+
+static inline void keccak_lane_set_hi(uint32_t *s, uint32_t lane, uint32_t hi) {
+    s[2 * lane + 1] = hi;
+}
+
+static inline void keccak_lane_set(uint32_t *s, uint32_t lane, uint32_t lo, uint32_t hi) {
+    s[2 * lane] = lo;
+    s[2 * lane + 1] = hi;
+}
+
+static inline uint32_t keccak_lane_get_lo(const uint32_t *s, uint32_t lane) {
+    return s[2 * lane];
+}
+
+static inline uint32_t keccak_lane_get_hi(const uint32_t *s, uint32_t lane) {
+    return s[2 * lane + 1];
+}
+
+static inline uint32_t keccak_get_byte(const uint32_t *s, uint32_t i) {
+    return (s[i / 4] >> (8 * (i % 4))) & 0xFFu;
+}
+
+#endif

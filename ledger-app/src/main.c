@@ -1,21 +1,28 @@
-// PQ Bench: leanVM's SPHINCS+ variant (keygen with the layer-0 cache, sign) on a
-// Ledger Nano S Plus, with H = BLAKE2s-256, the raw SHA-256 compression or Keccak-256.
+// leanSPHINCS PoC: the Ledger signer of leanSPHINCS P99r (ledger-poc/SPEC.md, profile 1) on a
+// Nano S Plus: a hash-based signature with a pruned key (2^11 of 2^24 leaves) and device state.
 //
-// A research app for a test device: there is no on-screen confirmation, the key is
-// kept unencrypted in the app's flash, and the screen freezes during computations.
+// A research app for a test device: there is no on-screen confirmation, the app is unsigned,
+// the seed and the caches are kept unencrypted in the app's flash, and the screen freezes
+// during each slice of work.
 //
-// APDUs (CLA 0xE0; P1 = hash: 0 BLAKE2s, 1 SHA-256, 2 Keccak-256; counters are big-endian u32):
-//   01 INFO     -> version (3 bytes), have_key[3]
-//   02 KEYGEN   data: 32-byte seed (or empty: seed from the TRNG)
-//               -> P (16) || root (16) || compressions; the key is stored in flash
-//   03 SIGN     data: 32-byte message -> compressions || randomizer trials || 3 counters;
-//               the 4924-byte signature is kept in RAM
-//   04 GET_SIG  P1 = chunk i -> signature bytes [240 i, 240 i + 240)
-//   05 BENCH    data: count (u32), timed by the host; P2 = 0: count compressions (Keccak:
-//               permutations); 1: count one-block Th of 48 bytes; 2: a WOTS chain of count steps
-//   06 NOP      (USB round-trip baseline)
-//   07 BENCH_OS data: count (u32) -> the OS's (cx) Keccak-256, count times over 64 bytes whose first
-//               byte is the previous digest's (first input all zero) -> the last digest
+// Two builds (ledger-app/Makefile). The default is DEVICE mode ("leanSPHINCS PoC"): seed and
+// randomness from the device, no signing statistics, no host-chosen step budget. LS_TEST_MODE=1
+// gives the TEST build, under another name ("leanSPHINCS TEST"): the host chooses the seed, the
+// randomness and the state, and it never makes a key from the device's random generator, so a
+// test key is always a known-seed key. Each build loads only keys of its own mode.
+//
+// APDUs (CLA 0xE0; integers big-endian), documented in ledger-poc/APDU.md:
+//   01 INFO        -> version, parameters, key status, epoch, state count, flags, key-generation progress
+//   02 KEYGEN      P1 = 0 begin (and first slice), 1 step, 2 status
+//   03 GET_PUBKEY  -> PK.seed (16) | PK.root (16)
+//   04 SIGN        P1 = 0 begin (message 32 [| test randomness 32]), 1 step
+//   05 GET_SIG     P1 = chunk i -> signature bytes [240 i, 240 i + 240)
+//   06 GET_STATS   -> permutation counters of the last operation (test build only)
+//   07 BENCH       P1 = 0 permutations, 1 F, 2 a chain, 3 H, 4 NVM write (P2 = size), 5 the OS's Keccak-256,
+//                  6 to 17 the permutations and hash paths one by one (bench_fast.c; P2 = 1 the generic path)
+//   08 NOP         (USB round-trip baseline)
+//   09 SET_STATE   test mode: preload the state bitmap with s used leaves
+//   0A RESET       data "RESET": erase the key, the state and the kept table
 
 #include <stdint.h>
 #include <string.h>
@@ -27,22 +34,29 @@
 #include "nbgl_use_case.h"
 #include "glyphs.h"
 
-#include "crypto/blake2s.h"
-#include "crypto/hash.h"
+#include "bench_fast.h"
 #include "crypto/keccak.h"
-#include "crypto/sha256.h"
-#include "crypto/sphincs.h"
+#include "crypto/ls_dev.h"
+#include "crypto/ls_hash.h"
+#include "crypto/ls_wots.h"
+
+#ifdef LS_FAULT_INJECT
+#error "LS_FAULT_INJECT is for the native tests only: never in an app"
+#endif
 
 #define CLA 0xE0
 
 enum {
     INS_INFO = 0x01,
     INS_KEYGEN = 0x02,
-    INS_SIGN = 0x03,
-    INS_GET_SIG = 0x04,
-    INS_BENCH = 0x05,
-    INS_NOP = 0x06,
-    INS_BENCH_OS = 0x07,
+    INS_GET_PUBKEY = 0x03,
+    INS_SIGN = 0x04,
+    INS_GET_SIG = 0x05,
+    INS_GET_STATS = 0x06,
+    INS_BENCH = 0x07,
+    INS_NOP = 0x08,
+    INS_SET_STATE = 0x09,
+    INS_RESET = 0x0A,
 };
 
 #define SW_OK              0x9000
@@ -51,26 +65,64 @@ enum {
 #define SW_WRONG_P1P2      0x6A86
 #define SW_INS_UNSUPPORTED 0x6D00
 #define SW_CLA_UNSUPPORTED 0x6E00
-#define SW_SIGN_MISMATCH   0x6F02
 #define SW_CX_ERROR        0x6F03
+// The signer's refusals (ls_dev_result_t).
+#define SW_EXHAUSTED       0xB001  // 1,024 leaves used: rotate to the next epoch
+#define SW_STATE           0xB002  // the stored state is inconsistent
+#define SW_FAULT           0xB003  // a fault check failed, nothing released
+#define SW_CEILING         0xB004  // 2^24 attempts without success
+#define SW_SEQUENCE        0xB005  // no such operation in progress
+#define SW_NOT_TEST_MODE   0xB006  // not in this build mode: host-chosen seed, randomness, state, budget or
+                                   // statistics in a device build; a key from the device's RNG in a test build
+#define SW_LAST_EPOCH      0xB007  // the key is at epoch 2^32 - 1: no rotation
 
-#define SIG_CHUNK 240
+#define SIG_CHUNK     240
+#define SCRATCH_BYTES 16384
 
-// One key per hash (P, S, root and the 1 KB layer-0 cache), persisted in flash.
-typedef struct {
-    spx_key_t key;
-    uint8_t   valid;
-} stored_key_t;
+#define FLAG_TEST_MODE   0x01
+#define FLAG_NEVER_REUSE 0x02
+#define FLAG_STATE_OK    0x04
+#define FLAG_KEYGEN_RUNS 0x08
+#define FLAG_SIGN_RUNS   0x10
+#define FLAG_SIG_READY   0x20
+#define FLAG_OTHER_MODE  0x40  // the stored key was made by the other build mode: not loaded
+#define FLAG_BAD_HEADER  0x80  // the stored public key failed its check at load: not loaded
 
-const stored_key_t N_keys_real[HASH_COUNT];
-#define N_keys ((volatile stored_key_t *) PIC(N_keys_real))
+// The app's NVM data, one array: the signer's storage (SPEC 4.1: 367 pages), then the NVM
+// benchmark's two scratch areas (32 pages written, 32 pages of a fixed pattern used as the
+// source of the 16 KB write), then one page that is never written (Speculos 0.27.4 refuses a
+// write that ends exactly at the end of the app's NVM data).
+// Read through PIC(), written with nvm_write. BENCH never reads or writes the signer's storage.
+const uint8_t N_nvm_real[LS_STORE_BYTES + 2 * SCRATCH_BYTES + LS_DEV_PAGE];
+#define N_store   ((const uint8_t *) PIC(N_nvm_real))
+#define N_scratch (N_store + LS_STORE_BYTES)
+#define N_pattern (N_scratch + SCRATCH_BYTES)
 
-static spx_key_t G_key[HASH_COUNT];
-static bool      G_have_key[HASH_COUNT];
-static uint8_t   G_sig[SPX_SIG_BYTES];
+static ls_dev_t G_dev;
+
+// ---- What the library needs from the platform ----
+
+void ls_store_read(uint32_t off, uint8_t *dst, uint32_t len) {
+    memcpy(dst, N_store + off, len);
+}
+
+void ls_store_write(uint32_t off, const uint8_t *src, uint32_t len) {
+    nvm_write((void *) (N_store + off), (void *) src, len);  // src == NULL writes zeros
+}
+
+void ls_platform_random(uint8_t *out, uint32_t len) {
+    cx_rng_no_throw(out, len);
+}
+
+// ----
 
 static void app_quit(void) {
     os_sched_exit(-1);
+}
+
+static void put_be16(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t) (v >> 8);
+    p[1] = (uint8_t) v;
 }
 
 static void put_be32(uint8_t *p, uint32_t v) {
@@ -84,156 +136,466 @@ static uint32_t read_be32(const uint8_t *p) {
     return ((uint32_t) p[0] << 24) | ((uint32_t) p[1] << 16) | ((uint32_t) p[2] << 8) | p[3];
 }
 
+static uint16_t sw_of(int result) {
+    switch (result) {
+        case LS_DEV_ERR_NO_KEY:
+            return SW_NO_KEY;
+        case LS_DEV_ERR_EXHAUSTED:
+            return SW_EXHAUSTED;
+        case LS_DEV_ERR_STATE:
+            return SW_STATE;
+        case LS_DEV_ERR_FAULT:
+            return SW_FAULT;
+        case LS_DEV_ERR_CEILING:
+            return SW_CEILING;
+        case LS_DEV_ERR_PARAM:
+            return SW_NOT_TEST_MODE;
+        case LS_DEV_ERR_EPOCH:
+            return SW_LAST_EPOCH;
+        default:
+            return SW_SEQUENCE;
+    }
+}
+
+// The budget of a step. Device build: always the app's own slice, a step takes no data (a
+// host-chosen budget of 1 would show each grind attempt and each leaf's tree work, review R3).
+// Test build: 4 bytes of data may set another budget.
+static bool step_budget(const command_t *cmd, uint32_t *budget) {
+    *budget = LS_DEV_SLICE;
+    if (cmd->lc == 0) {
+        return true;
+    }
+#if LS_TEST_MODE
+    if (cmd->lc == 4 && read_be32(cmd->data) != 0) {
+        *budget = read_be32(cmd->data);
+        return true;
+    }
+#endif
+    return false;
+}
+
+// True if P1 and P2 are as given and there is no data; otherwise the status word is sent.
+static bool plain_command(const command_t *cmd, uint8_t p1, uint8_t p2) {
+    if (cmd->p1 != p1 || cmd->p2 != p2) {
+        io_send_sw(SW_WRONG_P1P2);
+        return false;
+    }
+    if (cmd->lc != 0) {
+        io_send_sw(SW_WRONG_LENGTH);
+        return false;
+    }
+    return true;
+}
+
+// KEYGEN's answer: running (1) or done (0), the next kept leaf, permutations of this APDU and of
+// the key generation so far.
+static void send_keygen_status(int result, uint32_t apdu_perms) {
+    uint8_t  out[11];
+    uint32_t next = (G_dev.op == LS_DEV_OP_KEYGEN) ? G_dev.u.kg.next_rank
+                                                   : (G_dev.key_status == LS_DEV_KEY_READY ? LS_DEV_KEPT : 0);
+    if (result != LS_DEV_OK && result != LS_DEV_MORE) {
+        io_send_sw(sw_of(result));
+        return;
+    }
+    out[0] = (uint8_t) result;
+    put_be16(out + 1, next);
+#if LS_TEST_MODE
+    put_be32(out + 3, apdu_perms);
+    put_be32(out + 7, ls_dev_perms_total(&G_dev));
+    io_send_response_pointer(out, sizeof(out), SW_OK);
+#else
+    // No counts in a device build: the tree's permutation total depends on the kept set.
+    (void) apdu_perms;
+    io_send_response_pointer(out, 3, SW_OK);
+#endif
+}
+
+static void handle_keygen(const command_t *cmd) {
+    uint32_t before = g_ls_permutations;
+    uint32_t budget = LS_DEV_SLICE;
+    int      result;
+
+    switch (cmd->p1) {
+        case 0: {  // begin: phase A and the first slice
+            uint8_t  seed[32];
+            uint32_t epoch = 0;
+            if (cmd->p2 > 1 || (cmd->p2 == 1 && cmd->lc != 0)) {
+                io_send_sw(cmd->p2 > 1 ? SW_WRONG_P1P2 : SW_WRONG_LENGTH);
+                return;
+            }
+            if (cmd->lc == 36) {
+#if LS_TEST_MODE
+                memcpy(seed, cmd->data, 32);
+                epoch = read_be32(cmd->data + 32);
+#else
+                io_send_sw(SW_NOT_TEST_MODE);
+                return;
+#endif
+            } else if (cmd->lc == 0 && cmd->p2 == 0) {
+#if LS_TEST_MODE
+                // A test build never makes a key from the device's random generator: every test
+                // key is a known-seed key (review R4).
+                io_send_sw(SW_NOT_TEST_MODE);
+                return;
+#else
+                // Device mode: a fresh seed from the TRNG, epoch 0 (SPEC D14 leaves the source open).
+                cx_rng_no_throw(seed, sizeof(seed));
+#endif
+            } else if (cmd->lc == 0) {
+                // Rotation: the stored seed at the next epoch; refused at the last epoch.
+                result = ls_dev_next_epoch(seed, &epoch);
+                if (result != LS_DEV_OK) {
+                    io_send_sw(sw_of(result));
+                    return;
+                }
+            } else {
+                io_send_sw(SW_WRONG_LENGTH);
+                return;
+            }
+            result = ls_dev_keygen_begin(&G_dev, seed, epoch);
+            explicit_bzero(seed, sizeof(seed));
+            if (result == LS_DEV_MORE) {
+                result = ls_dev_keygen_step(&G_dev, budget);
+            }
+            send_keygen_status(result, g_ls_permutations - before);
+            return;
+        }
+        case 1:  // step: one slice, then the checkpoint
+            if (cmd->p2 != 0) {
+                io_send_sw(SW_WRONG_P1P2);
+                return;
+            }
+            if (!step_budget(cmd, &budget)) {
+                io_send_sw(SW_WRONG_LENGTH);
+                return;
+            }
+            result = ls_dev_keygen_step(&G_dev, budget);
+            send_keygen_status(result, g_ls_permutations - before);
+            return;
+        case 2:  // status
+            if (!plain_command(cmd, 2, 0)) {
+                return;
+            }
+            if (G_dev.op == LS_DEV_OP_KEYGEN) {
+                send_keygen_status(LS_DEV_MORE, 0);
+            } else if (G_dev.key_status == LS_DEV_KEY_READY) {
+                send_keygen_status(LS_DEV_OK, 0);
+            } else {
+                io_send_sw(SW_NO_KEY);
+            }
+            return;
+        default:
+            io_send_sw(SW_WRONG_P1P2);
+            return;
+    }
+}
+
+static void handle_sign(const command_t *cmd) {
+    uint8_t  out[10];
+    uint32_t before = g_ls_permutations;
+    // The test DRBG's permutations are not the signer's work: left out of the per-APDU count,
+    // as they are out of the total (begin resets the counters).
+    uint32_t rng_before = (cmd->p1 == 1) ? G_dev.perms[LS_PH_TEST_RNG] : 0;
+    uint32_t budget;
+    int      result;
+
+    if (cmd->p1 > 1 || cmd->p2 != 0) {
+        io_send_sw(SW_WRONG_P1P2);
+        return;
+    }
+    if (cmd->p1 == 0) {  // begin: the cap, the randomizer
+        const uint8_t *rnd = NULL;
+        if (cmd->lc == 64) {
+            rnd = cmd->data + 32;  // refused by the library outside test mode
+        } else if (cmd->lc != 32) {
+            io_send_sw(SW_WRONG_LENGTH);
+            return;
+        }
+        result = ls_dev_sign_begin(&G_dev, cmd->data, rnd);
+    } else {  // step
+        if (!step_budget(cmd, &budget)) {
+            io_send_sw(SW_WRONG_LENGTH);
+            return;
+        }
+        result = ls_dev_sign_step(&G_dev, budget);
+    }
+    if (result != LS_DEV_OK && result != LS_DEV_MORE) {
+        io_send_sw(sw_of(result));
+        return;
+    }
+    // Progress: 1 = call step again, 0 = the signature is ready. The stage and the counts would
+    // tell the attempt count: test mode only.
+    out[0] = (uint8_t) result;
+#if LS_TEST_MODE
+    out[1] = G_dev.u.sg.stage;
+    put_be32(out + 2, g_ls_permutations - before - (G_dev.perms[LS_PH_TEST_RNG] - rng_before));
+    put_be32(out + 6, ls_dev_perms_total(&G_dev));
+    io_send_response_pointer(out, 10, SW_OK);
+#else
+    (void) before;
+    (void) rng_before;
+    io_send_response_pointer(out, 1, SW_OK);
+#endif
+}
+
+// Test build only. A device build returns no statistics: the permutation total of a signature
+// is the attempt count plus known terms (review R3, F5).
+static void handle_stats(void) {
+#if LS_TEST_MODE
+    uint8_t out[4 + 4 * 15 + 27 + 32 + 12];
+    uint32_t    at = 4;
+    ls_keccak_t c;
+    put_be32(out, ls_dev_perms_total(&G_dev));
+    for (unsigned i = 0; i < 15; i++, at += 4) {  // keygen_seed .. test_rng, as before the tag
+        put_be32(out + at, G_dev.perms[i]);
+    }
+    memset(out + at, 0, 27);
+    if (G_dev.op == LS_DEV_OP_SIGN || G_dev.op == LS_DEV_OP_SIG_READY) {
+        const ls_dev_sign_t *sg = &G_dev.u.sg;
+        put_be32(out + at, sg->attempts);
+        put_be32(out + at + 4, sg->kept_hits);
+        put_be32(out + at + 8, sg->used_hits);
+        put_be32(out + at + 12, sg->coin_draws);
+        out[at + 16] = sg->reused;
+        put_be32(out + at + 17, sg->counter);
+        put_be16(out + at + 21, sg->rank);
+        put_be32(out + at + 23, sg->steps);
+    }
+    at += 27;
+    // The state bitmap itself is never exported; test mode gives its Keccak-256.
+    ls_keccak_init(&c);
+    ls_keccak_update(&c, G_dev.bitmap, sizeof(G_dev.bitmap));
+    ls_keccak_final(&c, out + at);
+    at += 32;
+    // Appended for the leaf tag and the key-generation re-check.
+    put_be32(out + at, G_dev.perms[LS_PH_TAG]);
+    put_be32(out + at + 4, G_dev.perms[LS_PH_KG_RECHECK]);
+    put_be32(out + at + 8, (G_dev.op == LS_DEV_OP_SIGN || G_dev.op == LS_DEV_OP_SIG_READY) ? G_dev.u.sg.tagless_skips : 0);
+    io_send_response_pointer(out, sizeof(out), SW_OK);
+#else
+    io_send_sw(SW_NOT_TEST_MODE);
+#endif
+}
+
+static void handle_bench(const command_t *cmd) {
+    static const uint8_t pk_seed[LS_N] = {0};
+    const ls_adrs_t      adrs = {LS_ADRS_WOTS_HASH, 1, 2, 0};
+    uint8_t              out[32] = {0};
+    uint32_t             count;
+
+    // P1 = mode 0 to 17. P2: mode 4 a size class 0..2; modes 1 to 3, 8 and 10 to 14 the path (0 the
+    // build's, 1 the generic one, bench_fast.c); every other mode 0. Checked before any work.
+    uint8_t p2_max = 0;
+    if (cmd->p1 == 4) {
+        p2_max = 2;
+    } else if ((cmd->p1 >= 1 && cmd->p1 <= 3) || cmd->p1 == 8 || (cmd->p1 >= 10 && cmd->p1 <= 14)) {
+        p2_max = 1;
+    }
+    if (cmd->p1 > 17 || cmd->p2 > p2_max) {
+        io_send_sw(SW_WRONG_P1P2);
+        return;
+    }
+    if (cmd->lc != 4) {
+        io_send_sw(SW_WRONG_LENGTH);
+        return;
+    }
+    count = read_be32(cmd->data);
+    // Modes 6 to 17, and the generic path (P2 = 1) of modes 1 to 3: bench_fast.c.
+    if (cmd->p1 >= 6 || (cmd->p1 >= 1 && cmd->p1 <= 3 && cmd->p2 != 0)) {
+        if (bench_fast(cmd->p1, cmd->p2, count, out)) {
+            io_send_response_pointer(out, 16, SW_OK);
+        } else {
+            io_send_sw(SW_WRONG_P1P2);
+        }
+        return;
+    }
+    switch (cmd->p1) {
+        case 0: {  // bare Keccak-f[1600] permutations
+            uint32_t s[50] = {0};
+            for (uint32_t i = 0; i < count; i++) {
+                keccak_permute(s);
+            }
+            memcpy(out, s, 16);
+            break;
+        }
+        case 1:  // F: one tweaked hash of 64 bytes, the output fed back
+            for (uint32_t i = 0; i < count; i++) {
+                ls_th16(out, pk_seed, &adrs, out);
+            }
+            break;
+        case 2:  // a chain of count steps (the hash address counts up)
+            ls_th16_chain(out, pk_seed, &adrs, 0, count);
+            break;
+        case 3:  // H: one tweaked hash of 80 bytes (tree nodes, PRF)
+            for (uint32_t i = 0; i < count; i++) {
+                ls_th32(out, pk_seed, &adrs, out, out);
+            }
+            break;
+        case 4: {  // count NVM writes of 1, 512 or 16,384 bytes (P2 = 0, 1, 2) into the scratch area
+            uint8_t page[LS_DEV_PAGE];
+            if (cmd->p2 == 2 && (N_pattern[0] != 0x5A || N_pattern[SCRATCH_BYTES - 1] != 0x5A)) {
+                // The 16 KB source, made once: there is no RAM for it, and the signer's storage
+                // must not be copied anywhere.
+                memset(page, 0x5A, sizeof(page));
+                for (uint32_t k = 0; k < SCRATCH_BYTES / LS_DEV_PAGE; k++) {
+                    nvm_write((void *) (N_pattern + LS_DEV_PAGE * k), page, LS_DEV_PAGE);
+                }
+            }
+            for (uint32_t i = 0; i < count; i++) {
+                if (cmd->p2 == 2) {
+                    // Zeros, then the pattern area (flash to flash), in turn.
+                    nvm_write((void *) N_scratch, (i & 1u) ? (void *) N_pattern : NULL, SCRATCH_BYTES);
+                } else {
+                    memset(page, (int) (0x5Au + i), sizeof(page));
+                    nvm_write((void *) N_scratch, page, cmd->p2 == 0 ? 1 : LS_DEV_PAGE);
+                }
+            }
+            // No byte read from flash is returned: the count only.
+            put_be32(out, count);
+            break;
+        }
+        case 5: {  // the OS's Keccak-256 over 64 bytes, count times (the base app's BENCH_OS)
+            uint8_t   in[64] = {0};
+            cx_sha3_t ctx;
+            for (uint32_t i = 0; i < count; i++) {
+                in[0] = out[0];
+                if (cx_keccak_init_no_throw(&ctx, 256) != CX_OK || cx_sha3_update(&ctx, in, sizeof(in)) != CX_OK
+                    || cx_sha3_final(&ctx, out) != CX_OK) {
+                    io_send_sw(SW_CX_ERROR);
+                    return;
+                }
+            }
+            io_send_response_pointer(out, 32, SW_OK);
+            return;
+        }
+        default:
+            io_send_sw(SW_WRONG_P1P2);
+            return;
+    }
+    io_send_response_pointer(out, 16, SW_OK);
+}
+
 static void handle(const command_t *cmd) {
-    uint8_t out[40];
+    uint8_t out[32];
 
     if (cmd->cla != CLA) {
         io_send_sw(SW_CLA_UNSUPPORTED);
         return;
     }
     switch (cmd->ins) {
-        case INS_INFO:
+        case INS_INFO: {
+            if (!plain_command(cmd, 0, 0)) {
+                return;
+            }
+            // The parameter set as the 16 key-shaping bytes of enc (SPEC 3.1), without the epoch.
+            static const uint8_t params[16] = {LS_DEV_PROFILE, 0,    LS_N,      LS_H,  1, LS_K, LS_A, LS_V, LS_W_BITS,
+                                               LS_T >> 8,      LS_T, LS_DIGEST_BYTES, 1, LS_DEV_B, 1, LS_DEV_LAYOUT};
             out[0] = MAJOR_VERSION;
             out[1] = MINOR_VERSION;
             out[2] = PATCH_VERSION;
-            out[3] = G_have_key[HASH_BLAKE2S];
-            out[4] = G_have_key[HASH_SHA256];
-            out[5] = G_have_key[HASH_KECCAK256];
-            io_send_response_pointer(out, 6, SW_OK);
+            memcpy(out + 3, params, 16);
+            out[19] = G_dev.key_status;
+            put_be32(out + 20, G_dev.epoch);
+            put_be16(out + 24, G_dev.key_status == LS_DEV_KEY_READY ? G_dev.count : 0);
+            out[26] = (uint8_t) ((LS_TEST_MODE ? FLAG_TEST_MODE : 0) | (LS_NEVER_REUSE ? FLAG_NEVER_REUSE : 0)
+                                 | (G_dev.state_ok ? FLAG_STATE_OK : 0)
+                                 | (G_dev.op == LS_DEV_OP_KEYGEN ? FLAG_KEYGEN_RUNS : 0)
+                                 | (G_dev.op == LS_DEV_OP_SIGN ? FLAG_SIGN_RUNS : 0)
+                                 | (G_dev.op == LS_DEV_OP_SIG_READY ? FLAG_SIG_READY : 0)
+                                 | (G_dev.load_error == LS_DEV_LOAD_MODE ? FLAG_OTHER_MODE : 0)
+                                 | (G_dev.load_error == LS_DEV_LOAD_HEADER ? FLAG_BAD_HEADER : 0));
+            put_be16(out + 27, G_dev.op == LS_DEV_OP_KEYGEN ? G_dev.u.kg.next_rank : 0);
+            io_send_response_pointer(out, 29, SW_OK);
             return;
+        }
 
         case INS_NOP:
-            io_send_sw(SW_OK);
+            if (plain_command(cmd, 0, 0)) {
+                io_send_sw(SW_OK);
+            }
             return;
 
-        case INS_BENCH_OS: {
-            if (cmd->lc != 4) {
-                io_send_sw(SW_WRONG_LENGTH);
+        case INS_KEYGEN:
+            handle_keygen(cmd);
+            return;
+
+        case INS_GET_PUBKEY:
+            if (!plain_command(cmd, 0, 0)) {
                 return;
             }
-            uint32_t   count = read_be32(cmd->data);
-            uint8_t    in[64] = {0}, digest[32] = {0};
-            cx_sha3_t  ctx;
-            for (uint32_t i = 0; i < count; i++) {
-                in[0] = digest[0];
-                if (cx_keccak_init_no_throw(&ctx, 256) != CX_OK || cx_sha3_update(&ctx, in, sizeof(in)) != CX_OK
-                    || cx_sha3_final(&ctx, digest) != CX_OK) {
-                    io_send_sw(SW_CX_ERROR);
-                    return;
-                }
-            }
-            io_send_response_pointer(digest, 32, SW_OK);
-            return;
-        }
-
-        case INS_GET_SIG: {
-            uint32_t off = (uint32_t) cmd->p1 * SIG_CHUNK;
-            if (off >= SPX_SIG_BYTES) {
-                io_send_sw(SW_WRONG_P1P2);
-                return;
-            }
-            uint32_t len = SPX_SIG_BYTES - off;
-            io_send_response_pointer(G_sig + off, len > SIG_CHUNK ? SIG_CHUNK : len, SW_OK);
-            return;
-        }
-
-        default:
-            break;
-    }
-
-    if (cmd->p1 >= HASH_COUNT) {
-        io_send_sw(SW_WRONG_P1P2);
-        return;
-    }
-    hash_id_t hash = (hash_id_t) cmd->p1;
-    g_hash = hash;
-    g_compressions = 0;
-
-    switch (cmd->ins) {
-        case INS_KEYGEN: {
-            uint8_t seed[32];
-            if (cmd->lc == 0) {
-                cx_rng_no_throw(seed, sizeof(seed));
-            } else if (cmd->lc == sizeof(seed)) {
-                memcpy(seed, cmd->data, sizeof(seed));
-            } else {
-                io_send_sw(SW_WRONG_LENGTH);
-                return;
-            }
-            spx_keygen(&G_key[hash], seed);
-            explicit_bzero(seed, sizeof(seed));
-            G_have_key[hash] = true;
-            // Persist: invalidate, write the key, mark it valid.
-            uint8_t flag = 0;
-            nvm_write((void *) &N_keys[hash].valid, &flag, 1);
-            nvm_write((void *) &N_keys[hash].key, &G_key[hash], sizeof(spx_key_t));
-            flag = 1;
-            nvm_write((void *) &N_keys[hash].valid, &flag, 1);
-            memcpy(out, G_key[hash].pp, 16);
-            memcpy(out + 16, G_key[hash].root, 16);
-            put_be32(out + 32, g_compressions);
-            io_send_response_pointer(out, 36, SW_OK);
-            return;
-        }
-
-        case INS_SIGN: {
-            if (!G_have_key[hash]) {
+            if (G_dev.key_status != LS_DEV_KEY_READY) {
                 io_send_sw(SW_NO_KEY);
                 return;
             }
-            if (cmd->lc != 32) {
+            io_send_response_pointer(G_dev.pk, LS_PK_BYTES, SW_OK);
+            return;
+
+        case INS_SIGN:
+            handle_sign(cmd);
+            return;
+
+        case INS_GET_SIG: {
+            // Only a signature that passed the fault checks can be read.
+            const uint8_t *sig = ls_dev_signature(&G_dev);
+            uint32_t       off = (uint32_t) cmd->p1 * SIG_CHUNK;
+            if (off >= LS_SIG_BYTES || cmd->p2 != 0) {
+                io_send_sw(SW_WRONG_P1P2);
+                return;
+            }
+            if (cmd->lc != 0) {
                 io_send_sw(SW_WRONG_LENGTH);
                 return;
             }
-            uint8_t          msg[32];
-            spx_sign_stats_t stats;
-            memcpy(msg, cmd->data, sizeof(msg));
-            bool ok = spx_sign(&G_key[hash], msg, G_sig, &stats);
-            put_be32(out, g_compressions);
-            put_be32(out + 4, stats.digest_trials);
-            for (unsigned lay = 0; lay < SPX_D; lay++) {
-                put_be32(out + 8 + 4 * lay, stats.counters[lay]);
+            if (sig == NULL) {
+                io_send_sw(SW_SEQUENCE);
+                return;
             }
-            io_send_response_pointer(out, 8 + 4 * SPX_D, ok ? SW_OK : SW_SIGN_MISMATCH);
+            uint32_t len = LS_SIG_BYTES - off;
+            io_send_response_pointer(sig + off, len > SIG_CHUNK ? SIG_CHUNK : len, SW_OK);
             return;
         }
 
-        case INS_BENCH: {
-            if (cmd->lc != 4) {
+        case INS_GET_STATS:
+            if (plain_command(cmd, 0, 0)) {
+                handle_stats();
+            }
+            return;
+
+        case INS_BENCH:
+            handle_bench(cmd);
+            return;
+
+        case INS_SET_STATE:
+#if LS_TEST_MODE
+            if (cmd->p1 != 0 || cmd->p2 != 0) {
+                io_send_sw(SW_WRONG_P1P2);
+                return;
+            }
+            if (cmd->lc != 2) {
                 io_send_sw(SW_WRONG_LENGTH);
                 return;
             }
-            uint32_t count = read_be32(cmd->data);
-            uint32_t h[50] = {0}, m[16] = {0};
-            if (cmd->p2 == 1) {
-                for (uint32_t i = 0; i < count; i++) {
-                    m[1] = i;
-                    m[8] = h[0];
-                    m[9] = h[1];
-                    m[10] = h[2];
-                    m[11] = h[3];
-                    th_oneblock(h, m, 48);
-                }
-                io_send_response_pointer((const uint8_t *) h, 16, SW_OK);
-                return;
+            {
+                int result = ls_dev_set_state_preload(&G_dev, ((uint32_t) cmd->data[0] << 8) | cmd->data[1]);
+                io_send_sw(result == LS_DEV_OK ? SW_OK : (result == LS_DEV_ERR_NO_KEY ? SW_NO_KEY : SW_WRONG_LENGTH));
             }
-            if (cmd->p2 == 2) {
-                th_chain(h, m, 0, count);
-                io_send_response_pointer((const uint8_t *) h, 16, SW_OK);
-                return;
-            }
-            for (uint32_t i = 0; i < count; i++) {
-                if (hash == HASH_SHA256) {
-                    sha256_compress(h, m);
-                } else if (hash == HASH_KECCAK256) {
-                    keccak_permute(h);
-                } else {
-                    blake2s_compress(h, m, 64, 0xFFFFFFFFu);
-                }
-            }
-            io_send_response_pointer((const uint8_t *) h, 16, SW_OK);
+#else
+            io_send_sw(SW_NOT_TEST_MODE);
+#endif
             return;
-        }
+
+        case INS_RESET:
+            if (cmd->p1 != 0 || cmd->p2 != 0) {
+                io_send_sw(SW_WRONG_P1P2);
+                return;
+            }
+            if (cmd->lc != 5 || memcmp(cmd->data, "RESET", 5) != 0) {
+                io_send_sw(SW_WRONG_LENGTH);
+                return;
+            }
+            ls_dev_reset(&G_dev);
+            io_send_sw(SW_OK);
+            return;
 
         default:
             io_send_sw(SW_INS_UNSUPPORTED);
@@ -244,17 +606,14 @@ static void handle(const command_t *cmd) {
 void app_main(void) {
     command_t cmd;
 
-    hash_setup();
-    for (unsigned i = 0; i < HASH_COUNT; i++) {
-        if (N_keys[i].valid == 1) {
-            memcpy(&G_key[i], (const void *) &N_keys[i].key, sizeof(spx_key_t));
-            G_have_key[i] = true;
-        }
-    }
+    keccak_setup();
+    // The key and the state from flash; an interrupted key generation resumes at its checkpoint.
+    ls_dev_init(&G_dev);
 
     io_init();
-    nbgl_useCaseHomeAndSettings(
-        APPNAME, &C_home_pqbench_14px, "SPHINCS+ bench", INIT_HOME_PAGE, NULL, NULL, NULL, app_quit);
+    nbgl_useCaseHomeAndSettings(APPNAME, &C_home_pqbench_14px,
+                                LS_TEST_MODE ? "TEST MODE\nunsigned PoC" : "hash-based signer\nunsigned PoC",
+                                INIT_HOME_PAGE, NULL, NULL, NULL, app_quit);
 
     for (;;) {
         int input_len = io_recv_command();

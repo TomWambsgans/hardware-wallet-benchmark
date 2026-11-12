@@ -7,6 +7,7 @@ ledger-app/glyphs/
 
 # Test builds
 tests/emu/build/
+tests/emu/build-*/
 tests/native/spx_native
 tests/leanvm-vectors/target/
 
@@ -24,3 +25,6 @@ leanvm-pow/ledger/app/build/
 leanvm-pow/ledger/app/bin/
 leanvm-pow/ledger/app/debug/
 leanvm-pow/ledger/app/glyphs/
+
+# Rootless build and emulation environment (scripts/build-rootless.sh, scripts/emu-rootless.sh)
+env/

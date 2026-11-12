@@ -1,0 +1,4375 @@
+{
+ "meta": {
+  "date": "2026-11-11T15:21:20",
+  "transport": "usb",
+  "app": "leanSPHINCS TEST",
+  "app_version": "0.2.0",
+  "info": {
+   "version": "0.2.0",
+   "params_hex": "0100101801110a4002007f19010b0102",
+   "params": {
+    "profile": 1,
+    "fts": 0,
+    "n": 16,
+    "h": 24,
+    "d": 1,
+    "k": 17,
+    "a": 10,
+    "v": 64,
+    "digit_bits": 2,
+    "T": 127,
+    "digest_bytes": 25,
+    "digest_layout": 1,
+    "kept_bits": 11,
+    "kept_layout": 1,
+    "secret_layout": 2
+   },
+   "key_status": 0,
+   "epoch": 0,
+   "state_count": 0,
+   "flags": 1,
+   "test_mode": true,
+   "never_reuse": false,
+   "state_ok": false,
+   "keygen_running": false,
+   "sign_running": false,
+   "sig_ready": false,
+   "other_mode_key": false,
+   "bad_header": false,
+   "keygen_next_rank": 0
+  },
+  "round_trip_ms": 3.997034500571317,
+  "budgets": {
+   "sign_p99_s": 32.0,
+   "sign_hard_s": 35.0,
+   "keygen_s": 180.0
+  },
+  "measured": true
+ },
+ "M0": {
+  "keccak_f": {
+   "count": 2000,
+   "us_each": 162.4951987505483,
+   "per_second": 6154.02798168291,
+   "result_checked": false
+  },
+  "F_64_bytes": {
+   "count": 2000,
+   "us_each": 189.96667825012992,
+   "per_second": 5264.081096808441,
+   "result_checked": true
+  },
+  "chain_step": {
+   "count": 2000,
+   "us_each": 162.96952075026638,
+   "per_second": 6136.11671309014,
+   "result_checked": true
+  },
+  "H_80_bytes": {
+   "count": 2000,
+   "us_each": 190.028264249122,
+   "per_second": 5262.3750680005505,
+   "result_checked": true
+  },
+  "os_keccak256_64_bytes": {
+   "count": 500,
+   "us_each": 1208.2366289978381,
+   "per_second": 827.6524448935485,
+   "result_checked": true
+  },
+  "reference_rate_per_second": 5800,
+  "paths": {
+   "keccak_f_base": {
+    "mode": 6,
+    "p2": 0,
+    "count": 2000,
+    "us_each": 162.79113374912413,
+    "us_per_permutation": 162.79113374912413,
+    "per_second": 6142.840687755701,
+    "result_checked": false
+   },
+   "keccak_f_v2": {
+    "mode": 7,
+    "p2": 0,
+    "count": 2000,
+    "us_each": 162.45546374921105,
+    "us_per_permutation": 162.45546374921105,
+    "per_second": 6155.533196124075,
+    "result_checked": false
+   },
+   "F_64_bytes_fast": {
+    "mode": 1,
+    "p2": 0,
+    "count": 2000,
+    "us_each": 190.04432524889125,
+    "us_per_permutation": 190.04432524889125,
+    "per_second": 5261.930334885567,
+    "result_checked": true
+   },
+   "F_64_bytes_generic": {
+    "mode": 1,
+    "p2": 1,
+    "count": 2000,
+    "us_each": 182.8540932492615,
+    "us_per_permutation": 182.8540932492615,
+    "per_second": 5468.841206834941,
+    "result_checked": true
+   },
+   "H_80_bytes_fast": {
+    "mode": 3,
+    "p2": 0,
+    "count": 2000,
+    "us_each": 189.94221175125858,
+    "us_per_permutation": 189.94221175125858,
+    "per_second": 5264.759164274467,
+    "result_checked": true
+   },
+   "H_80_bytes_generic": {
+    "mode": 3,
+    "p2": 1,
+    "count": 2000,
+    "us_each": 204.98175224929582,
+    "us_per_permutation": 204.98175224929582,
+    "per_second": 4878.483030937381,
+    "result_checked": true
+   },
+   "PRF_80_bytes_fast": {
+    "mode": 8,
+    "p2": 0,
+    "count": 2000,
+    "us_each": 202.9806037498929,
+    "us_per_permutation": 202.9806037498929,
+    "per_second": 4926.57909931223,
+    "result_checked": true
+   },
+   "PRF_80_bytes_generic": {
+    "mode": 8,
+    "p2": 1,
+    "count": 2000,
+    "us_each": 209.97029574937187,
+    "us_per_permutation": 209.97029574937187,
+    "per_second": 4762.5784229672,
+    "result_checked": true
+   },
+   "Enc_68_bytes_fast": {
+    "mode": 10,
+    "p2": 0,
+    "count": 2000,
+    "us_each": 188.9798427491769,
+    "us_per_permutation": 188.9798427491769,
+    "per_second": 5291.5696481303985,
+    "result_checked": true
+   },
+   "Enc_68_bytes_generic": {
+    "mode": 10,
+    "p2": 1,
+    "count": 2000,
+    "us_each": 197.44545124922297,
+    "us_per_permutation": 197.44545124922297,
+    "per_second": 5064.689987401953,
+    "result_checked": true
+   },
+   "H_msg_84_bytes_fast": {
+    "mode": 11,
+    "p2": 0,
+    "count": 2000,
+    "us_each": 200.50457124852983,
+    "us_per_permutation": 200.50457124852983,
+    "per_second": 4987.417462719481,
+    "result_checked": true
+   },
+   "H_msg_84_bytes_generic": {
+    "mode": 11,
+    "p2": 1,
+    "count": 2000,
+    "us_each": 214.50955024920404,
+    "us_per_permutation": 214.50955024920404,
+    "per_second": 4661.797103384261,
+    "result_checked": true
+   },
+   "chain_3_steps_fast": {
+    "mode": 12,
+    "p2": 0,
+    "count": 666,
+    "us_each": 517.8275953442283,
+    "us_per_permutation": 172.60919844807609,
+    "per_second": 1931.144668594275,
+    "result_checked": true
+   },
+   "chain_3_steps_generic": {
+    "mode": 12,
+    "p2": 1,
+    "count": 666,
+    "us_each": 532.9125938437934,
+    "us_per_permutation": 177.63753128126447,
+    "per_second": 1876.4803300803933,
+    "result_checked": true
+   },
+   "PRF2_prepared": {
+    "mode": 9,
+    "p2": 0,
+    "count": 2000,
+    "us_each": 179.0242062506877,
+    "us_per_permutation": 179.0242062506877,
+    "per_second": 5585.836803542083,
+    "result_checked": true
+   },
+   "F_prepared": {
+    "mode": 15,
+    "p2": 0,
+    "count": 2000,
+    "us_each": 164.91084275003232,
+    "us_per_permutation": 164.91084275003232,
+    "per_second": 6063.882661225464,
+    "result_checked": true
+   },
+   "H_prepared": {
+    "mode": 16,
+    "p2": 0,
+    "count": 2000,
+    "us_each": 164.9499517498043,
+    "us_per_permutation": 164.9499517498043,
+    "per_second": 6062.444937945769,
+    "result_checked": true
+   },
+   "chain_3_steps_prepared": {
+    "mode": 17,
+    "p2": 0,
+    "count": 666,
+    "us_each": 494.0193911360447,
+    "us_per_permutation": 164.67313037868158,
+    "per_second": 2024.2120409492522,
+    "result_checked": true
+   },
+   "grind_1000_attempts_fast": {
+    "mode": 13,
+    "p2": 0,
+    "count": 1000,
+    "us_each": 166.90260149698588,
+    "us_per_permutation": 166.90260149698588,
+    "per_second": 5991.51835280446,
+    "result_checked": true
+   },
+   "grind_1000_attempts_generic": {
+    "mode": 13,
+    "p2": 1,
+    "count": 1000,
+    "us_each": 212.97711949955556,
+    "us_per_permutation": 212.97711949955556,
+    "per_second": 4695.3400550714405,
+    "result_checked": true
+   },
+   "counter_1000_trials_fast": {
+    "mode": 14,
+    "p2": 0,
+    "count": 1000,
+    "us_each": 165.99657850019867,
+    "us_per_permutation": 165.99657850019867,
+    "per_second": 6024.220553430282,
+    "result_checked": true
+   },
+   "counter_1000_trials_generic": {
+    "mode": 14,
+    "p2": 1,
+    "count": 1000,
+    "us_each": 205.94283749960596,
+    "us_per_permutation": 205.94283749960596,
+    "per_second": 4855.716334402324,
+    "result_checked": true
+   },
+   "ratios": {
+    "v2_over_base_permutation": 0.997938032666875,
+    "F_64_bytes_fast_over_generic": 1.0393222370462785,
+    "H_80_bytes_fast_over_generic": 0.9266298568872298,
+    "PRF_80_bytes_fast_over_generic": 0.966711043700095,
+    "Enc_68_bytes_fast_over_generic": 0.9571243173925518,
+    "H_msg_84_bytes_fast_over_generic": 0.9347116294616996,
+    "chain_3_steps_fast_over_generic": 0.9716932970362738,
+    "grind_1000_attempts_fast_over_generic": 0.7836644701044244,
+    "counter_1000_trials_fast_over_generic": 0.8060322976783122
+   }
+  },
+  "rate_in_signing_per_second": 5836.02574142356,
+  "rate_per_stage_per_second": {
+   "fors": 5887.9427558547595,
+   "wots_counter": 6066.489854772984,
+   "grind": 5628.851368136585,
+   "finish": 5436.214061625053
+  }
+ },
+ "M2": {
+  "write_1_bytes": {
+   "count": 40,
+   "ms_each": 2.4751857625233242,
+   "pages": 1
+  },
+  "write_512_bytes": {
+   "count": 40,
+   "ms_each": 2.599347787509032,
+   "pages": 1
+  },
+  "write_16384_bytes": {
+   "count": 6,
+   "ms_each": 74.8316560833094,
+   "pages": 32
+  }
+ },
+ "M4": {
+  "apdus": [
+   {
+    "perms": 11798,
+    "s": 2.4153002644998196,
+    "next_rank": 45
+   },
+   {
+    "perms": 11561,
+    "s": 2.010651967499143,
+    "next_rank": 90
+   },
+   {
+    "perms": 11561,
+    "s": 2.0205625814996893,
+    "next_rank": 135
+   },
+   {
+    "perms": 11364,
+    "s": 1.9835532395009068,
+    "next_rank": 179
+   },
+   {
+    "perms": 11547,
+    "s": 1.9995631974998105,
+    "next_rank": 224
+   },
+   {
+    "perms": 11575,
+    "s": 2.0174819254971226,
+    "next_rank": 269
+   },
+   {
+    "perms": 11568,
+    "s": 2.005602724497294,
+    "next_rank": 314
+   },
+   {
+    "perms": 11345,
+    "s": 1.9806393715007289,
+    "next_rank": 358
+   },
+   {
+    "perms": 11544,
+    "s": 2.009606381496269,
+    "next_rank": 403
+   },
+   {
+    "perms": 11575,
+    "s": 2.008396636498219,
+    "next_rank": 448
+   },
+   {
+    "perms": 11535,
+    "s": 2.007747894498607,
+    "next_rank": 493
+   },
+   {
+    "perms": 11563,
+    "s": 2.0214087594977173,
+    "next_rank": 538
+   },
+   {
+    "perms": 11598,
+    "s": 2.023652766500163,
+    "next_rank": 583
+   },
+   {
+    "perms": 11549,
+    "s": 2.000164532499184,
+    "next_rank": 628
+   },
+   {
+    "perms": 11585,
+    "s": 2.023438187497959,
+    "next_rank": 673
+   },
+   {
+    "perms": 11574,
+    "s": 2.0154148375004297,
+    "next_rank": 718
+   },
+   {
+    "perms": 11580,
+    "s": 2.0093835254992882,
+    "next_rank": 763
+   },
+   {
+    "perms": 11568,
+    "s": 2.024740478500462,
+    "next_rank": 808
+   },
+   {
+    "perms": 11523,
+    "s": 2.0003435555008764,
+    "next_rank": 853
+   },
+   {
+    "perms": 11533,
+    "s": 2.001306038502662,
+    "next_rank": 898
+   },
+   {
+    "perms": 11352,
+    "s": 1.9834788594998827,
+    "next_rank": 942
+   },
+   {
+    "perms": 11572,
+    "s": 2.0094191464995674,
+    "next_rank": 987
+   },
+   {
+    "perms": 11586,
+    "s": 2.0226464934967225,
+    "next_rank": 1032
+   },
+   {
+    "perms": 11575,
+    "s": 2.004595190497639,
+    "next_rank": 1077
+   },
+   {
+    "perms": 11570,
+    "s": 2.0116644714980794,
+    "next_rank": 1122
+   },
+   {
+    "perms": 11586,
+    "s": 2.0095995894989755,
+    "next_rank": 1167
+   },
+   {
+    "perms": 11570,
+    "s": 2.018620982500579,
+    "next_rank": 1212
+   },
+   {
+    "perms": 11359,
+    "s": 1.9797195805003867,
+    "next_rank": 1256
+   },
+   {
+    "perms": 11546,
+    "s": 2.0116674185010197,
+    "next_rank": 1301
+   },
+   {
+    "perms": 11343,
+    "s": 1.9727260304971423,
+    "next_rank": 1345
+   },
+   {
+    "perms": 11351,
+    "s": 1.9786064334984985,
+    "next_rank": 1389
+   },
+   {
+    "perms": 11571,
+    "s": 2.015553576500679,
+    "next_rank": 1434
+   },
+   {
+    "perms": 11576,
+    "s": 2.0176672264969966,
+    "next_rank": 1479
+   },
+   {
+    "perms": 11550,
+    "s": 1.9987602344990592,
+    "next_rank": 1524
+   },
+   {
+    "perms": 11364,
+    "s": 1.989379047499824,
+    "next_rank": 1568
+   },
+   {
+    "perms": 11575,
+    "s": 2.0116654344965355,
+    "next_rank": 1613
+   },
+   {
+    "perms": 11556,
+    "s": 2.014645853498223,
+    "next_rank": 1658
+   },
+   {
+    "perms": 11568,
+    "s": 2.0048989444985637,
+    "next_rank": 1703
+   },
+   {
+    "perms": 11563,
+    "s": 2.008718029497686,
+    "next_rank": 1748
+   },
+   {
+    "perms": 11582,
+    "s": 2.0233997674986313,
+    "next_rank": 1793
+   },
+   {
+    "perms": 11583,
+    "s": 2.0053889294977125,
+    "next_rank": 1838
+   },
+   {
+    "perms": 11595,
+    "s": 2.013457950499287,
+    "next_rank": 1883
+   },
+   {
+    "perms": 11569,
+    "s": 2.019532230500772,
+    "next_rank": 1928
+   },
+   {
+    "perms": 11358,
+    "s": 1.9713280354990275,
+    "next_rank": 1972
+   },
+   {
+    "perms": 11552,
+    "s": 2.012606569496711,
+    "next_rank": 2017
+   },
+   {
+    "perms": 7965,
+    "s": 1.3864090134993603,
+    "next_rank": 2048
+   },
+   {
+    "perms": 11584,
+    "s": 2.2953667604997463,
+    "next_rank": 2048
+   },
+   {
+    "perms": 11598,
+    "s": 2.297696158497274,
+    "next_rank": 2048
+   },
+   {
+    "perms": 11583,
+    "s": 2.294441577498219,
+    "next_rank": 2048
+   },
+   {
+    "perms": 11581,
+    "s": 2.29371417549919,
+    "next_rank": 2048
+   },
+   {
+    "perms": 5293,
+    "s": 1.0623619674988731,
+    "next_rank": 2048
+   }
+  ],
+  "running": false,
+  "next_rank": 2048,
+  "announced": true,
+  "public_key": "0ee79efce60328fabd5de436afbc5c55a62331bdb18e72db0d7a43bdf6d2ab7c",
+  "n_apdus": 51,
+  "permutations": 578622,
+  "power_cut": "none: the key generation ran to its end",
+  "seconds_total": 102.31869454544722,
+  "seconds_largest_apdu": 2.4153002644998196,
+  "rate_per_second": 5655.095606629262,
+  "under_180_s": true,
+  "note": "no interruption",
+  "public_key_equals_vector": true
+ },
+ "M3": {
+  "state_count": 1023,
+  "signatures": [
+   {
+    "i": 0,
+    "message": "6b1aa06566749d98d1b63bf39a95f44d509f49ec6054b25babb4c424fe3c8886",
+    "apdus": 6,
+    "sign_s": 8.739110099992104,
+    "get_sig_s": 0.1639209019995178,
+    "permutations": 51458,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 2364,
+     "fors": 43506,
+     "wots_counter": 5125,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.7250910484981432,
+     "fors": 5.213039507496433,
+     "fors..finish": 1.797990666498663
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      10041,
+      1.7291
+     ],
+     [
+      "fors",
+      10236,
+      1.741
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.7421
+     ],
+     [
+      "done",
+      10708,
+      1.802
+     ]
+    ]
+   },
+   {
+    "i": 1,
+    "message": "f482d14e0fba4b586f3238960f1ecf94e12be37c9fad35470641b1d9d0592328",
+    "apdus": 8,
+    "sign_s": 12.201168736992258,
+    "get_sig_s": 0.16390315999888116,
+    "permutations": 72611,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 610,
+     "fors": 43506,
+     "wots_counter": 28032,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.8482083064991457,
+     "fors": 5.210933103498974,
+     "fors..wots_counter": 1.9240209454983415,
+     "wots_counter": 1.9119943634977972,
+     "wots_counter..finish": 1.30300557749797
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      10846,
+      1.8522
+     ],
+     [
+      "fors",
+      10236,
+      1.7409
+     ],
+     [
+      "fors",
+      10236,
+      1.741
+     ],
+     [
+      "fors",
+      10236,
+      1.741
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.928
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.916
+     ],
+     [
+      "done",
+      7856,
+      1.307
+     ]
+    ]
+   },
+   {
+    "i": 2,
+    "message": "bac04e7acebcb351481af3cafcaf4bd8e1300e2fa09a6441d306f9f8aa29096c",
+    "apdus": 11,
+    "sign_s": 18.390227912492264,
+    "get_sig_s": 0.16689659199982998,
+    "permutations": 106204,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 51502,
+     "fors": 43506,
+     "wots_counter": 10733,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 8.23924529499709,
+     "grind..fors": 1.7769383605009352,
+     "fors": 5.2140419604984345,
+     "fors..wots_counter": 1.950007072497101,
+     "wots_counter..finish": 1.2070156044974283
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0631
+     ],
+     [
+      "grind",
+      11600,
+      2.064
+     ],
+     [
+      "grind",
+      11600,
+      2.0641
+     ],
+     [
+      "grind",
+      11600,
+      2.064
+     ],
+     [
+      "fors",
+      10220,
+      1.7809
+     ],
+     [
+      "fors",
+      10236,
+      1.7411
+     ],
+     [
+      "fors",
+      10236,
+      1.7419
+     ],
+     [
+      "fors",
+      10236,
+      1.7431
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.954
+     ],
+     [
+      "done",
+      7275,
+      1.211
+     ]
+    ]
+   },
+   {
+    "i": 3,
+    "message": "83c6da9de5edb94ff63c77bc7eaa6d87b34910959206a17847d367179730e49c",
+    "apdus": 7,
+    "sign_s": 10.99914721550158,
+    "get_sig_s": 0.16391840100186528,
+    "permutations": 63810,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 19246,
+     "fors": 43506,
+     "wots_counter": 557,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 50,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.0610693105008977,
+     "grind..fors": 1.796060356500675,
+     "fors": 5.216104169503524,
+     "fors..finish": 1.9229152134976175
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "fors",
+      10205,
+      1.8001
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.7432
+     ],
+     [
+      "done",
+      11296,
+      1.9269
+     ]
+    ]
+   },
+   {
+    "i": 4,
+    "message": "a208c299cc64e6032e0661c08492a2ecc05777dd51e45a16de1effb108d85e01",
+    "apdus": 10,
+    "sign_s": 16.930251069996302,
+    "get_sig_s": 0.16789207799956785,
+    "permutations": 98090,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 41270,
+     "fors": 43506,
+     "wots_counter": 12851,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 6.181146680497477,
+     "grind..fors": 2.0210237794999557,
+     "fors": 5.216005721496913,
+     "fors..wots_counter": 1.952235329499672,
+     "wots_counter..finish": 1.5568433885018749
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "grind",
+      11600,
+      2.064
+     ],
+     [
+      "grind",
+      11600,
+      2.0641
+     ],
+     [
+      "fors",
+      11588,
+      2.025
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.7421
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.9562
+     ],
+     [
+      "done",
+      9393,
+      1.5608
+     ]
+    ]
+   },
+   {
+    "i": 5,
+    "message": "58dfd9d83e38ff56b61e0ab842f5d19292595043eba3016e5df6b38af8b68551",
+    "apdus": 7,
+    "sign_s": 9.045072550492478,
+    "get_sig_s": 0.16896254300081637,
+    "permutations": 53026,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 5614,
+     "fors": 43506,
+     "wots_counter": 3443,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.8690794334979728,
+     "fors": 5.2160369334997085,
+     "fors..finish": 1.8720024194990401,
+     "finish": 0.08494210349817877
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      10732,
+      1.8731
+     ],
+     [
+      "fors",
+      10236,
+      1.7421
+     ],
+     [
+      "fors",
+      10236,
+      1.7429
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "finish",
+      11123,
+      1.876
+     ],
+     [
+      "done",
+      462,
+      0.0889
+     ]
+    ]
+   },
+   {
+    "i": 6,
+    "message": "81cbb651bc2266b07279d0cf4c0efd41cb80d1dcbdad01902d738545706f4563",
+    "apdus": 8,
+    "sign_s": 12.23315883799296,
+    "get_sig_s": 0.1659200609974505,
+    "permutations": 72029,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 9870,
+     "fors": 43506,
+     "wots_counter": 18169,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 33,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.7562017854979786,
+     "fors": 6.954903999998351,
+     "fors..wots_counter": 1.9252377374978096,
+     "wots_counter..finish": 1.5938187334977556
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      9870,
+      1.7602
+     ],
+     [
+      "fors",
+      10236,
+      1.7429
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.9292
+     ],
+     [
+      "done",
+      9614,
+      1.5978
+     ]
+    ]
+   },
+   {
+    "i": 7,
+    "message": "79b52d57a227cf4cc72c78348ae9281f39c14c7174a6ba052b0da7f7a122fd53",
+    "apdus": 6,
+    "sign_s": 8.199097911994613,
+    "get_sig_s": 0.16693139400013024,
+    "permutations": 48120,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 2737,
+     "fors": 43506,
+     "wots_counter": 1414,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.7921078714971372,
+     "fors": 5.216023190499982,
+     "fors..finish": 1.1879790444982063
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      10414,
+      1.7961
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "done",
+      6997,
+      1.192
+     ]
+    ]
+   },
+   {
+    "i": 8,
+    "message": "f8dfa91676ee46ac18adf02979f9f927cfbeec2a949e8eb7971cf0ac00225fc0",
+    "apdus": 9,
+    "sign_s": 13.602115179492102,
+    "get_sig_s": 0.1659729730017716,
+    "permutations": 80460,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 8459,
+     "fors": 43506,
+     "wots_counter": 28032,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.9401185015012743,
+     "fors": 5.2140082544938195,
+     "fors..wots_counter": 1.9639902244998666,
+     "wots_counter": 3.824056767996808,
+     "wots_counter..finish": 0.6569210435009154
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      11018,
+      1.9441
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.7421
+     ],
+     [
+      "fors",
+      10236,
+      1.7419
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.968
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.9161
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.916
+     ],
+     [
+      "done",
+      3933,
+      0.6609
+     ]
+    ]
+   },
+   {
+    "i": 9,
+    "message": "d170bf55ff2f100684ee70e093072a10b6694fc4e2c433b9898dd9c65fb1212a",
+    "apdus": 7,
+    "sign_s": 9.109163246495882,
+    "get_sig_s": 0.16089130299951648,
+    "permutations": 53493,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 4436,
+     "fors": 43506,
+     "wots_counter": 5088,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.6611361335017136,
+     "fors": 5.216008525498182,
+     "fors..wots_counter": 1.9509962044976419,
+     "wots_counter..finish": 0.2780379334981262
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      9554,
+      1.6651
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.955
+     ],
+     [
+      "done",
+      1630,
+      0.282
+     ]
+    ]
+   },
+   {
+    "i": 10,
+    "message": "c19853c898ba56859bdda93196444049e06a69f18c884c85c8b01c8b6a0d6774",
+    "apdus": 8,
+    "sign_s": 12.030149740989145,
+    "get_sig_s": 0.16691241100124898,
+    "permutations": 69784,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 23156,
+     "fors": 43506,
+     "wots_counter": 2659,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.0610856954990595,
+     "grind..fors": 2.0550875945009466,
+     "fors": 6.953014288992563,
+     "fors..finish": 0.9579651084968646
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "fors",
+      11556,
+      2.0591
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.7419
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "done",
+      5683,
+      0.962
+     ]
+    ]
+   },
+   {
+    "i": 11,
+    "message": "e39f3e16e699002a35a27c47d7e0ea4b564dc5bbdb90d76b4760f0e5dc25812e",
+    "apdus": 9,
+    "sign_s": 13.526192352492217,
+    "get_sig_s": 0.17081538300044485,
+    "permutations": 78112,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 32630,
+     "fors": 43506,
+     "wots_counter": 1513,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 4.121106714999769,
+     "grind..fors": 1.6770441894987016,
+     "fors": 6.956032294994657,
+     "fors..finish": 0.7690415154975199
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0641
+     ],
+     [
+      "grind",
+      11600,
+      2.065
+     ],
+     [
+      "fors",
+      9430,
+      1.681
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.7431
+     ],
+     [
+      "done",
+      4537,
+      0.773
+     ]
+    ]
+   },
+   {
+    "i": 12,
+    "message": "5efe681b2a5c1ff2508ed89d937d532696663ff111909f4ef557128115936222",
+    "apdus": 7,
+    "sign_s": 9.66108695049843,
+    "get_sig_s": 0.16398150000168243,
+    "permutations": 57106,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 1387,
+     "fors": 43506,
+     "wots_counter": 11750,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.5531003065007098,
+     "fors": 5.214102634497976,
+     "fors..wots_counter": 1.9369162504990527,
+     "wots_counter..finish": 0.9539705155002594
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      9064,
+      1.5571
+     ],
+     [
+      "fors",
+      10236,
+      1.7419
+     ],
+     [
+      "fors",
+      10236,
+      1.7421
+     ],
+     [
+      "fors",
+      10236,
+      1.7421
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.9409
+     ],
+     [
+      "done",
+      5733,
+      0.958
+     ]
+    ]
+   },
+   {
+    "i": 13,
+    "message": "cf8fa02680b10776bfb2b519d372fe6cffb303862fa4e811a5d68c46bd119e8d",
+    "apdus": 8,
+    "sign_s": 12.319163794996712,
+    "get_sig_s": 0.1718834550010797,
+    "permutations": 71859,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 18807,
+     "fors": 43506,
+     "wots_counter": 9083,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.0611552435002523,
+     "grind..fors": 1.717931363498792,
+     "fors": 5.215047821497137,
+     "fors..wots_counter": 1.9639600574992073,
+     "wots_counter..finish": 1.3580830464998144
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0652
+     ],
+     [
+      "fors",
+      9766,
+      1.7219
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.968
+     ],
+     [
+      "done",
+      8184,
+      1.3621
+     ]
+    ]
+   },
+   {
+    "i": 14,
+    "message": "21287a994ae32f591f3364e5a178f157d642e2b53591d20c60463605326a8dea",
+    "apdus": 8,
+    "sign_s": 12.140062782993482,
+    "get_sig_s": 0.17292076800003997,
+    "permutations": 70374,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 23832,
+     "fors": 43506,
+     "wots_counter": 2573,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 4.123119895000855,
+     "grind..fors": 1.8539837674979935,
+     "fors": 5.21603308149497,
+     "fors..finish": 0.9439308485016227
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0661
+     ],
+     [
+      "grind",
+      11600,
+      2.065
+     ],
+     [
+      "fors",
+      10868,
+      1.858
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.7421
+     ],
+     [
+      "fors",
+      10236,
+      1.7429
+     ],
+     [
+      "done",
+      5597,
+      0.9479
+     ]
+    ]
+   },
+   {
+    "i": 15,
+    "message": "226946feb48fd14032eb3f0cb33356cc5b0d3f263cf54c516e64cddd01f2f1a0",
+    "apdus": 8,
+    "sign_s": 11.179995154991047,
+    "get_sig_s": 0.1659591530005855,
+    "permutations": 64906,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 19366,
+     "fors": 43506,
+     "wots_counter": 1554,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 29,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.061534215499705,
+     "grind..fors": 1.8164536794974993,
+     "fors": 5.216081626494997,
+     "fors..wots_counter": 1.963015343499137,
+     "wots_counter..finish": 0.11995514549926156
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0655
+     ],
+     [
+      "fors",
+      10325,
+      1.8205
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.7431
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.967
+     ],
+     [
+      "done",
+      672,
+      0.124
+     ]
+    ]
+   },
+   {
+    "i": 16,
+    "message": "548be2170d4afe9c3edc6824bac404e6e700a8e54cf7c516bba5a1b174b1342d",
+    "apdus": 10,
+    "sign_s": 15.313183181984641,
+    "get_sig_s": 0.16788019799787435,
+    "permutations": 90604,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 11615,
+     "fors": 43506,
+     "wots_counter": 35020,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.0601275654989877,
+     "grind..fors": 1.7439954044966726,
+     "fors": 5.215031778494449,
+     "fors..wots_counter": 1.9250042464991566,
+     "wots_counter": 3.8229992859960475,
+     "wots_counter..finish": 0.5430346305001876
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0641
+     ],
+     [
+      "fors",
+      10251,
+      1.748
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.929
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.915
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.916
+     ],
+     [
+      "done",
+      3244,
+      0.547
+     ]
+    ]
+   },
+   {
+    "i": 17,
+    "message": "63674bca11d5869c99a4a6a134760b5bf8999067d027420c858f265e4ed4076a",
+    "apdus": 8,
+    "sign_s": 11.08607921300063,
+    "get_sig_s": 0.16797513799974695,
+    "permutations": 64701,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 14720,
+     "fors": 43506,
+     "wots_counter": 6012,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.061063549499522,
+     "grind..fors": 1.860010707499896,
+     "fors": 5.216071730501426,
+     "fors..finish": 1.8609777814999688,
+     "finish": 0.08495056550236768
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "fors",
+      10797,
+      1.864
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "finish",
+      11133,
+      1.865
+     ],
+     [
+      "done",
+      462,
+      0.0889
+     ]
+    ]
+   },
+   {
+    "i": 18,
+    "message": "0d95491f9cee4f217c25bd8cebaf41da867b956f56bf75b759ecf88a27c619f1",
+    "apdus": 7,
+    "sign_s": 10.656171399507002,
+    "get_sig_s": 0.16189598200071487,
+    "permutations": 61978,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 16054,
+     "fors": 43506,
+     "wots_counter": 1934,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 33,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.0610568465017423,
+     "grind..fors": 1.6630249324989563,
+     "fors": 5.217040428502514,
+     "fors..finish": 1.712039955502405
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "fors",
+      9572,
+      1.667
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.7431
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "done",
+      10097,
+      1.716
+     ]
+    ]
+   },
+   {
+    "i": 19,
+    "message": "ef5b083787e7f284aff41cd92a7d51f673d0a5b97693471444cd61cb82e12df5",
+    "apdus": 9,
+    "sign_s": 13.065194938491913,
+    "get_sig_s": 0.16290151399880415,
+    "permutations": 76429,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 18392,
+     "fors": 43506,
+     "wots_counter": 14068,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.0610835464976844,
+     "grind..fors": 1.6439819854967936,
+     "fors": 5.214052598501439,
+     "fors..wots_counter": 1.9630196424986934,
+     "wots_counter": 1.913023068500479,
+     "wots_counter..finish": 0.26702346749880235
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "fors",
+      9351,
+      1.648
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.967
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.917
+     ],
+     [
+      "done",
+      1569,
+      0.271
+     ]
+    ]
+   },
+   {
+    "i": 20,
+    "message": "1e6ead733d88adc6b026795eee027ac36970e3e8af51861dfb49be70bcb76e13",
+    "apdus": 9,
+    "sign_s": 13.65919952249169,
+    "get_sig_s": 0.16488805200060597,
+    "permutations": 78835,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 33495,
+     "fors": 43506,
+     "wots_counter": 1339,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 44,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 4.122155865999957,
+     "grind..fors": 1.8310101394999947,
+     "fors": 6.955987473997084,
+     "fors..finish": 0.7470472364984744
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "grind",
+      11600,
+      2.065
+     ],
+     [
+      "fors",
+      10295,
+      1.835
+     ],
+     [
+      "fors",
+      10236,
+      1.7429
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "done",
+      4395,
+      0.751
+     ]
+    ]
+   },
+   {
+    "i": 21,
+    "message": "538c463e514421a93b882c24bbd238cf2093c598c35f3eb443b3fed45032d5bb",
+    "apdus": 8,
+    "sign_s": 12.53613709298952,
+    "get_sig_s": 0.1649441689987725,
+    "permutations": 74216,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 5464,
+     "fors": 43506,
+     "wots_counter": 24783,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.8431129954988137,
+     "fors": 5.215025843499461,
+     "fors..wots_counter": 1.950997987496521,
+     "wots_counter": 1.9120297904992185,
+     "wots_counter..finish": 1.6119965964971925
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      10582,
+      1.8471
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.955
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.916
+     ],
+     [
+      "done",
+      9725,
+      1.616
+     ]
+    ]
+   },
+   {
+    "i": 22,
+    "message": "7b48d0a2eee5d887695b190b387036457d8b47a0de71425acb50cd2386af82e2",
+    "apdus": 8,
+    "sign_s": 12.176123803994415,
+    "get_sig_s": 0.16695465199882165,
+    "permutations": 70610,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 23714,
+     "fors": 43506,
+     "wots_counter": 2927,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 4.122124180998071,
+     "grind..fors": 1.8320280035004544,
+     "fors": 5.215994459496869,
+     "fors..finish": 1.0029975385004946
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "grind",
+      11600,
+      2.065
+     ],
+     [
+      "fors",
+      10750,
+      1.836
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "done",
+      5951,
+      1.007
+     ]
+    ]
+   },
+   {
+    "i": 23,
+    "message": "aded27c17614932a9b7ed4608a1e4d7b81880f68c902bdbc811465d0614152c2",
+    "apdus": 8,
+    "sign_s": 11.364080770999863,
+    "get_sig_s": 0.1699691640023957,
+    "permutations": 65852,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 21600,
+     "fors": 43506,
+     "wots_counter": 262,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 33,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.061068119499396,
+     "grind..fors": 1.7790214414999355,
+     "fors": 6.953072320000501,
+     "fors..finish": 0.567939339500299
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "fors",
+      10000,
+      1.783
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "done",
+      3307,
+      0.5719
+     ]
+    ]
+   },
+   {
+    "i": 24,
+    "message": "44cfab3ec419f0fbf51f581b10013968b80a9159a6a940acd51ca38bd18de2bb",
+    "apdus": 8,
+    "sign_s": 12.34219860799567,
+    "get_sig_s": 0.17083972199907294,
+    "permutations": 72817,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 8192,
+     "fors": 43506,
+     "wots_counter": 20656,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.8930466384990723,
+     "fors": 5.217032059495978,
+     "fors..wots_counter": 1.963017605499772,
+     "wots_counter": 1.9121879955018812,
+     "wots_counter..finish": 1.3539525414998934
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      10751,
+      1.897
+     ],
+     [
+      "fors",
+      10236,
+      1.7431
+     ],
+     [
+      "fors",
+      10236,
+      1.7431
+     ],
+     [
+      "fors",
+      10236,
+      1.7428
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.967
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.9162
+     ],
+     [
+      "done",
+      8157,
+      1.358
+     ]
+    ]
+   },
+   {
+    "i": 25,
+    "message": "f8ea06213bfe6eed0b88ff66dfebaf5400fdbb0f8d9121101a067ba2bfca1a7b",
+    "apdus": 8,
+    "sign_s": 11.918140512996615,
+    "get_sig_s": 0.16699342699939734,
+    "permutations": 70154,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 9327,
+     "fors": 43506,
+     "wots_counter": 16824,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 46,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.6600477874999342,
+     "fors": 6.955079861996637,
+     "fors..wots_counter": 1.9250262944988208,
+     "wots_counter..finish": 1.3750051245006034
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      9327,
+      1.664
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.7431
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.929
+     ],
+     [
+      "done",
+      8282,
+      1.379
+     ]
+    ]
+   },
+   {
+    "i": 26,
+    "message": "a0bab7043324f834a2da27a6b1a03da42729e67337971f7b4b835d73f99037c6",
+    "apdus": 6,
+    "sign_s": 8.79706638499556,
+    "get_sig_s": 0.1659911930000817,
+    "permutations": 51488,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 6146,
+     "fors": 43506,
+     "wots_counter": 1354,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 31,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.9630918385009863,
+     "fors": 5.2149895434959035,
+     "fors..finish": 1.6159806155010301
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      11264,
+      1.9671
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "done",
+      9515,
+      1.62
+     ]
+    ]
+   },
+   {
+    "i": 27,
+    "message": "3560cda74b2a30003b7250718013b01f5f61381b5fab0b3ae7bf11eed06ab433",
+    "apdus": 8,
+    "sign_s": 11.14108578098967,
+    "get_sig_s": 0.16393133800011128,
+    "permutations": 64830,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 17343,
+     "fors": 43506,
+     "wots_counter": 3497,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 33,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.061122275496018,
+     "grind..fors": 1.8929521735008166,
+     "fors": 5.214104688497173,
+     "fors..finish": 1.8810123064977233,
+     "finish": 0.08894435249749222
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.0069
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "fors",
+      10861,
+      1.897
+     ],
+     [
+      "fors",
+      10236,
+      1.7421
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "finish",
+      11177,
+      1.885
+     ],
+     [
+      "done",
+      483,
+      0.0929
+     ]
+    ]
+   },
+   {
+    "i": 28,
+    "message": "806f4392b79dc2d0d28a8293995e2aa924fa8c4a17c6e24777003ed2e75ccf48",
+    "apdus": 10,
+    "sign_s": 16.54917904199101,
+    "get_sig_s": 0.16794408699934138,
+    "permutations": 95181,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 48939,
+     "fors": 43506,
+     "wots_counter": 2273,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 8.244199814995227,
+     "grind..fors": 1.7579398605012102,
+     "fors": 5.215039605496713,
+     "fors..finish": 1.3290111834976415
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "grind",
+      11600,
+      2.065
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "grind",
+      11600,
+      2.065
+     ],
+     [
+      "fors",
+      10216,
+      1.7619
+     ],
+     [
+      "fors",
+      10236,
+      1.7421
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "done",
+      7856,
+      1.333
+     ]
+    ]
+   },
+   {
+    "i": 29,
+    "message": "ed13c3e906fb27867c00ad17bd6e63eacf4baea61e414e72fc0f33e110455d2b",
+    "apdus": 13,
+    "sign_s": 21.22719532149131,
+    "get_sig_s": 0.16896026100221206,
+    "permutations": 123070,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 54935,
+     "fors": 43506,
+     "wots_counter": 24166,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 8.244162350994884,
+     "grind..fors": 1.9540078374993755,
+     "fors": 5.2170518314997025,
+     "fors..wots_counter": 1.9639767754997592,
+     "wots_counter": 1.9130014984984882,
+     "wots_counter..finish": 1.8470374645003176,
+     "finish": 0.08496842450040276
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0652
+     ],
+     [
+      "grind",
+      11600,
+      2.065
+     ],
+     [
+      "grind",
+      11600,
+      2.065
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "fors",
+      11094,
+      1.958
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.968
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.917
+     ],
+     [
+      "finish",
+      11205,
+      1.851
+     ],
+     [
+      "done",
+      462,
+      0.089
+     ]
+    ]
+   },
+   {
+    "i": 30,
+    "message": "12a792946ff37d4642248162f65ef47de52c902996b339078ac5c2db9af14e56",
+    "apdus": 7,
+    "sign_s": 10.105073716487823,
+    "get_sig_s": 0.1649420710018603,
+    "permutations": 59772,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 1654,
+     "fors": 43506,
+     "wots_counter": 14149,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.600073738496576,
+     "fors": 5.214016913498199,
+     "fors..wots_counter": 1.9379746164995595,
+     "wots_counter..finish": 1.3500163334974786
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      9331,
+      1.6041
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.942
+     ],
+     [
+      "done",
+      8132,
+      1.354
+     ]
+    ]
+   },
+   {
+    "i": 31,
+    "message": "041a6ff3676f86888986b93c3abe40a8d058edae923762136d987c83c170d83d",
+    "apdus": 8,
+    "sign_s": 12.384044092992553,
+    "get_sig_s": 0.1669573830004083,
+    "permutations": 71836,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 24159,
+     "fors": 43506,
+     "wots_counter": 3708,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 4.123103937996348,
+     "grind..fors": 1.910961090499768,
+     "fors": 5.2150908074982,
+     "fors..finish": 1.1319230834997143
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.065
+     ],
+     [
+      "grind",
+      11600,
+      2.0661
+     ],
+     [
+      "fors",
+      11195,
+      1.915
+     ],
+     [
+      "fors",
+      10236,
+      1.7421
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "done",
+      6732,
+      1.1359
+     ]
+    ]
+   },
+   {
+    "i": 32,
+    "message": "269c595f1d7d3d4c5a531e5c211697117661a14ef53fde125791a0f938d615b9",
+    "apdus": 7,
+    "sign_s": 10.179136549497343,
+    "get_sig_s": 0.1689384909986984,
+    "permutations": 59510,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 10589,
+     "fors": 43506,
+     "wots_counter": 4912,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 52,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.88405556050202,
+     "fors": 6.954053249995923,
+     "fors..finish": 1.3380120494985022
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      10589,
+      1.8881
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "done",
+      7976,
+      1.342
+     ]
+    ]
+   },
+   {
+    "i": 33,
+    "message": "69422fe98b4cbc9b674992ad8d7af94e995a369310154fea84455a409260ab55",
+    "apdus": 7,
+    "sign_s": 10.638051872494543,
+    "get_sig_s": 0.16006080100123654,
+    "permutations": 61845,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 16596,
+     "fors": 43506,
+     "wots_counter": 1261,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 31,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.061087864498404,
+     "grind..fors": 1.7590079254987359,
+     "fors": 5.213979917498364,
+     "fors..finish": 1.6009836195007665
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "fors",
+      10114,
+      1.763
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "done",
+      9422,
+      1.605
+     ]
+    ]
+   },
+   {
+    "i": 34,
+    "message": "68cce9827e1729299428606f864da4283b7a0b04f7e71114cf493b9fb20636de",
+    "apdus": 8,
+    "sign_s": 11.029044842998701,
+    "get_sig_s": 0.16296601599970018,
+    "permutations": 64627,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 11218,
+     "fors": 43506,
+     "wots_counter": 9440,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.9950872545014136,
+     "fors": 6.954032915000425,
+     "fors..wots_counter": 1.9260386684982223,
+     "wots_counter..finish": 0.15093204249933478
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      11218,
+      1.9991
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.7421
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.7429
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.93
+     ],
+     [
+      "done",
+      864,
+      0.1549
+     ]
+    ]
+   },
+   {
+    "i": 35,
+    "message": "4507470fbebc56cedec5fe44c8e099f4e7ec1fda111409ad7c2d19e4d6c87144",
+    "apdus": 8,
+    "sign_s": 11.795132645987906,
+    "get_sig_s": 0.16496154100241256,
+    "permutations": 68359,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 23048,
+     "fors": 43506,
+     "wots_counter": 1342,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.061092316496797,
+     "grind..fors": 2.036005109497637,
+     "fors": 6.954104454995104,
+     "fors..finish": 0.7409397624978737
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "fors",
+      11448,
+      2.04
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.7431
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "done",
+      4366,
+      0.7449
+     ]
+    ]
+   },
+   {
+    "i": 36,
+    "message": "58f1c28534939fd6007f3cfbfa181f32e8bd0bededbdb33ca7c874e2feb6ff7d",
+    "apdus": 8,
+    "sign_s": 11.670224003995827,
+    "get_sig_s": 0.1638428059995931,
+    "permutations": 68350,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 13057,
+     "fors": 43506,
+     "wots_counter": 11324,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.0610614944998815,
+     "grind..fors": 1.5660164274995623,
+     "fors": 5.216067664496222,
+     "fors..wots_counter": 1.938986188499257,
+     "wots_counter..finish": 0.8850977505026094
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "fors",
+      9134,
+      1.57
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.943
+     ],
+     [
+      "done",
+      5307,
+      0.8891
+     ]
+    ]
+   },
+   {
+    "i": 37,
+    "message": "559a16024fb5239d267cdeb5834862d90228c02cc15f396ecdfd02124efa1e1c",
+    "apdus": 12,
+    "sign_s": 20.13724154299416,
+    "get_sig_s": 0.16590402500150958,
+    "permutations": 115440,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 68324,
+     "fors": 43506,
+     "wots_counter": 3132,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 27,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 10.30317074249615,
+     "grind..fors": 1.837013273499906,
+     "fors": 6.955358033996163,
+     "fors..finish": 1.0387093915014702
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0641
+     ],
+     [
+      "grind",
+      11600,
+      2.065
+     ],
+     [
+      "grind",
+      11600,
+      2.065
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "grind",
+      11600,
+      2.064
+     ],
+     [
+      "fors",
+      10324,
+      1.841
+     ],
+     [
+      "fors",
+      10236,
+      1.7432
+     ],
+     [
+      "fors",
+      10236,
+      1.7419
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.7433
+     ],
+     [
+      "done",
+      6171,
+      1.0427
+     ]
+    ]
+   },
+   {
+    "i": 38,
+    "message": "4fc9408d88b006295948ebf39daa77c918248715ff70bd234193cb5cff8c0fd4",
+    "apdus": 8,
+    "sign_s": 11.668104794993269,
+    "get_sig_s": 0.1699440960001084,
+    "permutations": 68409,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 12413,
+     "fors": 43506,
+     "wots_counter": 12027,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.0611327164988325,
+     "grind..fors": 1.8848704515003192,
+     "fors": 5.216101132496988,
+     "fors..wots_counter": 1.9249971664976329,
+     "wots_counter..finish": 0.5779409105016384
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.0071
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "fors",
+      11049,
+      1.8889
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.7431
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.929
+     ],
+     [
+      "done",
+      3451,
+      0.5819
+     ]
+    ]
+   },
+   {
+    "i": 39,
+    "message": "3308e0b817ceb509e9465b4e84a996de78d4ebe7c7f38a8527c00f479e65f213",
+    "apdus": 6,
+    "sign_s": 8.661077664994082,
+    "get_sig_s": 0.1729434199987736,
+    "permutations": 50637,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 6353,
+     "fors": 43506,
+     "wots_counter": 294,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 33,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 2.0000612274998275,
+     "fors": 5.216042292493512,
+     "fors..finish": 1.4419915885009686
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      11471,
+      2.0041
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "done",
+      8457,
+      1.446
+     ]
+    ]
+   },
+   {
+    "i": 40,
+    "message": "91bfebe500631c8ee8c6cf84fc58f42e8f8f6c329c562b7554ab8bece103874a",
+    "apdus": 6,
+    "sign_s": 8.042256141994585,
+    "get_sig_s": 0.1717924930017034,
+    "permutations": 47202,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 2292,
+     "fors": 43506,
+     "wots_counter": 920,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 33,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.713228993496159,
+     "fors": 5.21602699649884,
+     "fors..finish": 1.109991325498413
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      9969,
+      1.7172
+     ],
+     [
+      "fors",
+      10236,
+      1.7418
+     ],
+     [
+      "fors",
+      10236,
+      1.7431
+     ],
+     [
+      "fors",
+      10236,
+      1.7431
+     ],
+     [
+      "done",
+      6524,
+      1.114
+     ]
+    ]
+   },
+   {
+    "i": 41,
+    "message": "27ad27341a7e30efa1fb5acbb06d864bcd961b3bbdd2fbf00a1505d1522749a5",
+    "apdus": 7,
+    "sign_s": 9.743121672490815,
+    "get_sig_s": 0.16192313699866645,
+    "permutations": 57596,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 1294,
+     "fors": 43506,
+     "wots_counter": 12333,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.9711774474999402,
+     "fors": 5.216063054493134,
+     "fors..wots_counter": 1.9248886735003907,
+     "wots_counter..finish": 0.6280200594992493
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      11530,
+      1.9752
+     ],
+     [
+      "fors",
+      10236,
+      1.7419
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.7431
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.9289
+     ],
+     [
+      "done",
+      3757,
+      0.632
+     ]
+    ]
+   },
+   {
+    "i": 42,
+    "message": "b6cc3013678961de7c275905d83d972354318d2c99422431be04c2cfbd15d91e",
+    "apdus": 6,
+    "sign_s": 7.951115228996059,
+    "get_sig_s": 0.16990741900008288,
+    "permutations": 46819,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 174,
+     "fors": 43506,
+     "wots_counter": 2657,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 31,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.7721191095006361,
+     "fors": 5.213952234495082,
+     "fors..finish": 0.9620446964981966
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      10410,
+      1.7761
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "done",
+      5700,
+      0.966
+     ]
+    ]
+   },
+   {
+    "i": 43,
+    "message": "b22da506103f7cbee7f4a314453981c8eff04c2796b15d73093d0416fb63a8cb",
+    "apdus": 7,
+    "sign_s": 9.186057146493113,
+    "get_sig_s": 0.168900434000534,
+    "permutations": 54209,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 1491,
+     "fors": 43506,
+     "wots_counter": 8749,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.5711695134996262,
+     "fors": 5.215930586495233,
+     "fors..wots_counter": 1.936991301499802,
+     "wots_counter..finish": 0.45902947549984674
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.0069
+     ],
+     [
+      "fors",
+      9168,
+      1.5752
+     ],
+     [
+      "fors",
+      10236,
+      1.7429
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.941
+     ],
+     [
+      "done",
+      2732,
+      0.463
+     ]
+    ]
+   },
+   {
+    "i": 44,
+    "message": "a9921b3f36ff590e4b9a763c34e80a3dddb1bf95edcbbb4bcb7680b2c9c82f9a",
+    "apdus": 9,
+    "sign_s": 14.122190181493352,
+    "get_sig_s": 0.16793042000062997,
+    "permutations": 81704,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 32861,
+     "fors": 43506,
+     "wots_counter": 4853,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 33,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 4.121111836997443,
+     "grind..fors": 1.7189795154990861,
+     "fors": 6.954160939996655,
+     "fors..finish": 1.3249432595002872
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0641
+     ],
+     [
+      "grind",
+      11600,
+      2.065
+     ],
+     [
+      "fors",
+      9661,
+      1.723
+     ],
+     [
+      "fors",
+      10236,
+      1.7421
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.7421
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "done",
+      7898,
+      1.3289
+     ]
+    ]
+   },
+   {
+    "i": 45,
+    "message": "3bbe7bbc76472d4220e067a634317bbacc2f52836219ba456863d0f1920374a5",
+    "apdus": 10,
+    "sign_s": 16.272371377988748,
+    "get_sig_s": 0.1637430509981641,
+    "permutations": 94043,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 41912,
+     "fors": 43506,
+     "wots_counter": 8141,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 33,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 6.182094369494735,
+     "grind..fors": 1.7010194124995905,
+     "fors": 5.21605958249711,
+     "fors..wots_counter": 1.9640022004969069,
+     "wots_counter..finish": 1.2061897425010102
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0641
+     ],
+     [
+      "grind",
+      11600,
+      2.0651
+     ],
+     [
+      "grind",
+      11600,
+      2.0649
+     ],
+     [
+      "fors",
+      9671,
+      1.705
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.968
+     ],
+     [
+      "done",
+      7263,
+      1.2102
+     ]
+    ]
+   },
+   {
+    "i": 46,
+    "message": "54c795c2d8542ee40d74b28787a6eb487a615fd7223c6c3eace0fef062d6ed9c",
+    "apdus": 6,
+    "sign_s": 8.6281722409949,
+    "get_sig_s": 0.1618525160010904,
+    "permutations": 50862,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 867,
+     "fors": 43506,
+     "wots_counter": 6009,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 29,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.8951139224991493,
+     "fors": 5.2160531244990125,
+     "fors..finish": 1.514047404500161
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      11103,
+      1.8991
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.7431
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "done",
+      9050,
+      1.518
+     ]
+    ]
+   },
+   {
+    "i": 47,
+    "message": "01410687bb3d6ba4e1bc0a9a492f982525c4458b78978e50494a1317a6940e9a",
+    "apdus": 7,
+    "sign_s": 9.18709431649404,
+    "get_sig_s": 0.16697384300277918,
+    "permutations": 53877,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 5680,
+     "fors": 43506,
+     "wots_counter": 4207,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 33,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.8810626804988715,
+     "fors": 5.216040819497721,
+     "fors..wots_counter": 1.9510235124980682,
+     "wots_counter..finish": 0.1359611824991589
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      10798,
+      1.8851
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "wots_counter",
+      11600,
+      1.955
+     ],
+     [
+      "done",
+      770,
+      0.14
+     ]
+    ]
+   },
+   {
+    "i": 48,
+    "message": "6e6475f1c0bbad9ef964c96a6f2144ee0bfcca1e3ac81b25b28ba9eb66030a97",
+    "apdus": 7,
+    "sign_s": 9.706114915494254,
+    "get_sig_s": 0.162962284997775,
+    "permutations": 56640,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 10716,
+     "fors": 43506,
+     "wots_counter": 1934,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 33,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind..fors": 1.9060714844999893,
+     "fors": 6.954070254996623,
+     "fors..finish": 0.8429946975011262
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "fors",
+      10716,
+      1.9101
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "fors",
+      10236,
+      1.743
+     ],
+     [
+      "done",
+      4979,
+      0.847
+     ]
+    ]
+   },
+   {
+    "i": 49,
+    "message": "12d98e605f5ccc73f527f9847c6ef1779c8b9d3b9996a7acfc95a02dcec94648",
+    "apdus": 8,
+    "sign_s": 12.315178938988538,
+    "get_sig_s": 0.1638871549985197,
+    "permutations": 71742,
+    "perms": {
+     "prf_msg": 1,
+     "grind": 20752,
+     "fors": 43506,
+     "wots_counter": 7021,
+     "wots_secrets": 32,
+     "wots_chains": 127,
+     "path": 12,
+     "check_digest": 1,
+     "check_verify": 289,
+     "test_rng": 1,
+     "tag": 1
+    },
+    "verified": true,
+    "state_count_after": 1024,
+    "equals_reference": true,
+    "stage_seconds": {
+     "grind": 2.059078064496134,
+     "grind..fors": 1.6270023264987685,
+     "fors": 6.950085834996571,
+     "fors..finish": 1.676034324500506
+    },
+    "apdu_log": [
+     [
+      "grind",
+      1,
+      0.007
+     ],
+     [
+      "grind",
+      11600,
+      2.0631
+     ],
+     [
+      "fors",
+      9152,
+      1.631
+     ],
+     [
+      "fors",
+      10236,
+      1.741
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "fors",
+      10236,
+      1.741
+     ],
+     [
+      "fors",
+      10236,
+      1.742
+     ],
+     [
+      "done",
+      10045,
+      1.68
+     ]
+    ]
+   }
+  ],
+  "seconds": {
+   "n": 50,
+   "mean": 11.911140060023754,
+   "min": 7.951115228996059,
+   "p50": 11.668104794993269,
+   "p90": 16.272371377988748,
+   "p95": 18.390227912492264,
+   "p99": 21.22719532149131,
+   "max": 21.22719532149131
+  },
+  "permutations": {
+   "n": 50,
+   "mean": 69513.72,
+   "min": 46819,
+   "p50": 68350,
+   "p90": 94043,
+   "p95": 106204,
+   "p99": 123070,
+   "max": 123070
+  },
+  "rate_in_signing_per_second": 5836.02574142356,
+  "rate_per_stage_per_second": {
+   "fors": 5887.9427558547595,
+   "wots_counter": 6066.489854772984,
+   "grind": 5628.851368136585,
+   "finish": 5436.214061625053
+  },
+  "mean_seconds_per_phase_at_the_mean_rate": {
+   "prf_msg": 0.00017134948410218523,
+   "grind": 2.9495140636239188,
+   "fors": 7.454730655349669,
+   "wots_counter": 1.4259841146571133,
+   "wots_secrets": 0.0054831834912699275,
+   "wots_chains": 0.02176138448097752,
+   "path": 0.0036326090629663268,
+   "check_digest": 0.00017134948410218523,
+   "check_verify": 0.049520000905531526,
+   "test_rng": 0.00017134948410218523
+  },
+  "over_32_s": 0,
+  "over_35_s": 0,
+  "budget": {
+   "p99_le_32_s": true,
+   "note": "50 samples cannot show P(T > 35 s) <= 1e-3; see extrapolation"
+  },
+  "extrapolation": {
+   "what": "the modelled law of SPEC 5.2 (permutations at s = 1,023) divided by the rate measured here",
+   "seconds": {
+    "mean": 12.01211288401549,
+    "p50": 11.239155361230532,
+    "p95": 18.354614038057875,
+    "p99": 22.952777443940015,
+    "p99.9": 29.44246780482618
+   },
+   "permutations_in_35_s": 204260.9009498246
+  }
+ },
+ "M5": {
+  "before": {
+   "key_status": 2,
+   "epoch": 0,
+   "state_count": 1024,
+   "state_ok": true,
+   "flags": 37,
+   "public_key": "0ee79efce60328fabd5de436afbc5c55a62331bdb18e72db0d7a43bdf6d2ab7c",
+   "state_keccak": "488454e38dc885d573279325b107379a92aac60a7d566633a593d9631977ea01"
+  },
+  "unchanged_by_M1": true,
+  "after": {
+   "key_status": 0,
+   "epoch": 0,
+   "state_count": 0,
+   "state_ok": false,
+   "flags": 1,
+   "state_keccak": "d397b3b043d87fcd6fad1291ff0bfd16401c274896d8c63a923727f077b8e0b5"
+  },
+  "verdict": "ERASED: the reinstall removed the key and the state (no leaf can be reused, the key is gone)"
+ },
+ "M1": {
+  "probes": [
+   {
+    "target_s": 1.0,
+    "permutations": 6154,
+    "ok": true,
+    "s": 1.0001909804996103
+   },
+   {
+    "target_s": 2.0,
+    "permutations": 12308,
+    "ok": true,
+    "s": 1.9989872774967807
+   },
+   {
+    "target_s": 4.0,
+    "permutations": 24616,
+    "ok": true,
+    "s": 3.9959939564978413
+   },
+   {
+    "target_s": 8.0,
+    "permutations": 49232,
+    "ok": true,
+    "s": 7.993140254497121
+   },
+   {
+    "target_s": 16.0,
+    "permutations": 98464,
+    "ok": true,
+    "s": 15.983304721496097
+   },
+   {
+    "target_s": 32.0,
+    "permutations": 196928,
+    "ok": true,
+    "s": 31.968298565498117
+   },
+   {
+    "target_s": 64.0,
+    "permutations": 393857,
+    "ok": true,
+    "s": 63.93612501250027
+   }
+  ],
+  "longest_ok_s": 63.93612501250027,
+  "first_failure_target_s": null,
+  "note": "longest_ok_s is a lower bound of what one APDU may compute when no probe failed"
+ },
+ "meta_earlier_runs": [
+  {
+   "date": "2026-11-11T14:46:10",
+   "transport": "usb",
+   "app": "leanSPHINCS TEST",
+   "app_version": "0.2.0",
+   "info": {
+    "version": "0.2.0",
+    "params_hex": "0100101801110a4002007f19010b0102",
+    "params": {
+     "profile": 1,
+     "fts": 0,
+     "n": 16,
+     "h": 24,
+     "d": 1,
+     "k": 17,
+     "a": 10,
+     "v": 64,
+     "digit_bits": 2,
+     "T": 127,
+     "digest_bytes": 25,
+     "digest_layout": 1,
+     "kept_bits": 11,
+     "kept_layout": 1,
+     "secret_layout": 2
+    },
+    "key_status": 0,
+    "epoch": 0,
+    "state_count": 0,
+    "flags": 1,
+    "test_mode": true,
+    "never_reuse": false,
+    "state_ok": false,
+    "keygen_running": false,
+    "sign_running": false,
+    "sig_ready": false,
+    "other_mode_key": false,
+    "bad_header": false,
+    "keygen_next_rank": 0
+   },
+   "round_trip_ms": 3.9989475008042064,
+   "budgets": {
+    "sign_p99_s": 32.0,
+    "sign_hard_s": 35.0,
+    "keygen_s": 180.0
+   },
+   "measured": true
+  }
+ ]
+}

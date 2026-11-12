@@ -1,0 +1,11 @@
+# python3 -I host/leansphincs_ref.py simulate vectors/leansphincs-p99r 2000
+  s=0 never_reuse=False: mean 8041.3 (exp 8192.0, z -0.82) chi2 10.94/9 repeats 0 (exp 0.000) used_hits 0 (exp 0.0)
+  s=1023 never_reuse=False: mean 16089.4 (exp 16367.0, z -0.76) chi2 4.34/9 repeats 0 (exp 0.122) used_hits 1990 (exp 1996.0)
+  s=1023 never_reuse=True: mean 16089.4 (exp 16368.0, z -0.76) chi2 4.35/9 repeats 0 (exp 0.000) used_hits 1990 (exp 1996.1)
+  toy h=8 b=6 s=0: repeats 0 (exp 0.0) mean 3.97 (exp 4.00) chi2 4.01/6
+  toy h=8 b=6 s=31: repeats 1218 (exp 1210.9) mean 6.71 (exp 6.82) chi2 14.40/7
+  toy h=8 b=6 s=63: repeats 2495 (exp 2460.9) mean 194.37 (exp 193.00) chi2 2.75/7
+
+real	0m44.045s
+user	11m48.708s
+sys	0m1.733s

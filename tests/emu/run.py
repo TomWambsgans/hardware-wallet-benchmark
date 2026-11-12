@@ -1,13 +1,13 @@
-"""Run the device's Thumb-2 compression functions and Keccak-f[1600] under Unicorn (ARMv8-M):
+"""Run the device's Thumb-2 Keccak-f[1600] and the routines around it under Unicorn (ARMv8-M):
 check each one against a Python reference and the calling convention, and count its
-instructions.
+instructions. (The base app's BLAKE2s and SHA-256 went with its scheme; the leanSPHINCS signer
+on this code path is tests/emu/run_ls.py.)
 
     tests/emu/build.sh && .venv/bin/python tests/emu/run.py
 """
 
 from __future__ import annotations
 
-import hashlib
 import os
 import pathlib
 import struct
@@ -18,52 +18,11 @@ from elftools.elf.elffile import ELFFile
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_MODE_MCLASS, UC_MODE_THUMB, Uc
 from unicorn import arm_const as R
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "host"))
-from sphincs_ref import SHA256_IV, sha256_compress, sha256_raw  # noqa: E402
-
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 from gen_asm import KECCAK_RHO, interleave, keccak_rc64  # noqa: E402
 
-ELF = pathlib.Path(__file__).resolve().parent / "build" / "emu.elf"
+ELF = pathlib.Path(__file__).resolve().parent / os.environ.get("EMU_BUILD", "build") / "emu.elf"
 M32 = 0xFFFFFFFF
-
-# --- BLAKE2s compression reference (any state, counter and flag) ---------------------
-
-B2S_IV = [0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A, 0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19]
-SIGMA = [
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3],
-    [11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4], [7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8],
-    [9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13], [2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9],
-    [12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11], [13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10],
-    [6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5], [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0],
-]
-
-
-def rotr(x, n):
-    return ((x >> n) | (x << (32 - n))) & M32
-
-
-def b2s_compress_ref(h, m, t, f):
-    v = list(h) + B2S_IV[:]
-    v[12] ^= t
-    v[14] ^= f
-
-    def g(a, b, c, d, x, y):
-        v[a] = (v[a] + v[b] + x) & M32
-        v[d] = rotr(v[d] ^ v[a], 16)
-        v[c] = (v[c] + v[d]) & M32
-        v[b] = rotr(v[b] ^ v[c], 12)
-        v[a] = (v[a] + v[b] + y) & M32
-        v[d] = rotr(v[d] ^ v[a], 8)
-        v[c] = (v[c] + v[d]) & M32
-        v[b] = rotr(v[b] ^ v[c], 7)
-
-    for s in SIGMA:
-        for i, (a, b, c, d) in enumerate([(0, 4, 8, 12), (1, 5, 9, 13), (2, 6, 10, 14), (3, 7, 11, 15),
-                                          (0, 5, 10, 15), (1, 6, 11, 12), (2, 7, 8, 13), (3, 4, 9, 14)]):
-            g(a, b, c, d, m[s[2 * i]], m[s[2 * i + 1]])
-    return [h[i] ^ v[i] ^ v[i + 8] for i in range(8)]
-
 
 # --- Keccak-f[1600] reference (plain 64-bit lanes) -------------------------------------
 
@@ -123,6 +82,7 @@ class Emu:
                 if seg["p_type"] == "PT_LOAD" and seg["p_filesz"]:
                     self.uc.mem_write(seg["p_vaddr"], seg.data())
             self.sym = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols() if s.name}
+        self.fixed_saved = False  # True: the same callee-saved register values at every call
         self.count = 0
         self.uc.hook_add(UC_HOOK_CODE, lambda uc, addr, size, user: setattr(self, "count", self.count + 1))
 
@@ -136,7 +96,7 @@ class Emu:
         canary = stack_args + os.urandom(CALLER_FRAME - len(stack_args))
         uc.mem_write(STACK_TOP, canary)
         uc.reg_write(R.UC_ARM_REG_SP, STACK_TOP)
-        saved = {reg: int.from_bytes(os.urandom(4), "little") for reg in CALLEE_SAVED}
+        saved = {reg: 0x51515151 if self.fixed_saved else int.from_bytes(os.urandom(4), "little") for reg in CALLEE_SAVED}
         saved[R.UC_ARM_REG_R9] = self.sym["_sb"]  # -frwpi static base
         for reg, val in saved.items():
             uc.reg_write(reg, val)
@@ -156,42 +116,108 @@ class Emu:
         return bytes(self.uc.mem_read(addr, n))
 
 
+def adrs_bytes(a) -> bytes:
+    return bytes(16) + struct.pack(">4I", *a)
+
+
+def fast_paths(emu, counts, cases=100):
+    """ls_hash.h's six single-block functions (the fast paths unless the build has
+    -DLS_HASH_FAST=0) and the context forms of ls_hash_fast.h against Keccak-256 of SPEC.md's
+    layouts; then what a PRF call leaves on the stack."""
+    A, B, C, D, O, CTX, ST = (BUF_IN + 0x100 * i for i in range(1, 8))  # scratch, 256 bytes apart
+    for i in range(cases):
+        seed, a, b, sk, msg = os.urandom(16), os.urandom(16), os.urandom(16), os.urandom(32), os.urandom(32)
+        adrs = struct.unpack("<4I", os.urandom(16))
+        ab = adrs_bytes(adrs)
+        emu.put(A, seed), emu.put(B, struct.pack("<4I", *adrs)), emu.put(C, a), emu.put(D, b)
+        counts["ls_th16 (F, 64 bytes)"] = emu.call("ls_th16", O, A, B, C)
+        assert emu.get(O, 16) == keccak256(seed + ab + a)[:16]
+        counts["ls_th32 (H, 80 bytes)"] = emu.call("ls_th32", O, A, B, C, D)
+        assert emu.get(O, 16) == keccak256(seed + ab + a + b)[:16]
+        emu.put(D, sk)
+        counts["ls_prf (PRF, 80 bytes)"] = emu.call("ls_prf", O, A, D, B)
+        assert emu.get(O, 16) == keccak256(seed + ab + sk)[:16]
+        start = adrs[3] % 4
+        emu.put(O, a)
+        counts["ls_th16_chain, 3 steps"] = emu.call("ls_th16_chain", O, A, B, start, 3)
+        v = a
+        for k in range(3):
+            v = keccak256(seed + adrs_bytes(adrs[:3] + ((start + k) & M32,)) + v)[:16]
+        assert emu.get(O, 16) == v
+        counter = int.from_bytes(os.urandom(4), "little")
+        emu.call("ls_enc_init", CTX, A, adrs[1], C)
+        counts["ls_enc_hash (Enc, 68 bytes)"] = emu.call("ls_enc_hash", O, CTX, counter)
+        enc = keccak256(seed + adrs_bytes((7, adrs[1], 0, 0)) + a + counter.to_bytes(4, "big"))[:16]
+        assert emu.get(O, 16) == enc
+        emu.put(D, msg)
+        counts["ls_h_msg (H_msg, 84 bytes)"] = emu.call("ls_h_msg", O, C, A, A, D)
+        assert emu.get(O, 25) == keccak256(a + seed + seed + msg + bytes(4))[:25]
+        # The context forms: one input state, values as lanes.
+        emu.call("ls_th_init", CTX, A)
+        emu.call("ls_val_from_bytes", ST, C)
+        counts["ls_th_f (F on a context)"] = emu.call("ls_th_f", ST + 16, CTX, B, ST)
+        emu.call("ls_val_to_bytes", O, ST + 16)
+        assert emu.get(O, 16) == keccak256(seed + ab + a)[:16]
+        counts["ls_th_h (H on a context)"] = emu.call("ls_th_h", ST + 32, CTX, B, ST, ST + 16)
+        emu.call("ls_val_to_bytes", O, ST + 32)
+        assert emu.get(O, 16) == keccak256(seed + ab + a + keccak256(seed + ab + a)[:16])[:16]
+        counts["ls_th_chain, 3 steps (context)"] = emu.call("ls_th_chain", ST, CTX, B, start, 3)
+        emu.call("ls_val_to_bytes", O, ST)
+        assert emu.get(O, 16) == v
+        emu.put(D, sk)
+        emu.call("ls_prf_init", CTX, A, D)
+        counts["ls_prf_out, 32 bytes (PRF2 on a context)"] = emu.call("ls_prf_out", O, 32, CTX, B)
+        assert emu.get(O, 32) == keccak256(seed + ab + sk)
+        emu.call("ls_enc_init", D, A, adrs[1], C)
+        emu.call("ls_enc_fast_init", CTX, D)
+        counts["ls_enc_fast_trial (a counter trial)"] = emu.call("ls_enc_fast_trial", ST, CTX, counter)
+        assert emu.uc.reg_read(R.UC_ARM_REG_R0) == sum((x >> s) & 3 for x in enc for s in (6, 4, 2, 0))
+        emu.put(D, msg)
+        emu.call("ls_hmsg_init", CTX, C, A, A, D)
+        counts["ls_hmsg_leaf (a grind attempt)"] = emu.call("ls_hmsg_leaf", ST, CTX)
+        assert emu.uc.reg_read(R.UC_ARM_REG_R0) == int.from_bytes(keccak256(a + seed + seed + msg + bytes(4))[22:25], "big")
+        emu.call("ls_hmsg_next", CTX, C)
+        counts["ls_hmsg_next + ls_hmsg_leaf"] = emu.count + emu.call("ls_hmsg_leaf", ST, CTX)
+        r1 = ((int.from_bytes(a, "big") + 1) % (1 << 128)).to_bytes(16, "big")
+        assert emu.get(C, 16) == r1
+        assert emu.uc.reg_read(R.UC_ARM_REG_R0) == int.from_bytes(keccak256(r1 + seed + seed + msg + bytes(4))[22:25], "big")
+    # What a PRF call leaves below the caller's stack pointer must not depend on SK.seed: the
+    # same call with two seeds, the dead stack compared (the output buffer is elsewhere).
+    def residue(fn, *args):
+        emu.put(STACK_TOP - 0x800, bytes(0x800))
+        emu.fixed_saved = True  # the registers a callee saves are the caller's, not secrets
+        emu.call(fn, *args)
+        emu.fixed_saved = False
+        return emu.get(STACK_TOP - 0x800, 0x800)
+
+    res = {}
+    for name, call in (("ls_prf", lambda: residue("ls_prf", O, A, D, B)),
+                       ("ls_prf_out", lambda: (emu.call("ls_prf_init", CTX, A, D), residue("ls_prf_out", O, 32, CTX, B))[1]),
+                       ("ls_prf_vals", lambda: (emu.call("ls_prf_init", CTX, A, D), residue("ls_prf_vals", O, 2, CTX, B))[1])):
+        emu.put(D, bytes(32))
+        r0 = call()
+        emu.put(D, os.urandom(32))
+        r1 = call()
+        res[name] = sum(x != y for x, y in zip(r0, r1))
+    generic = os.environ.get("EMU_GENERIC") == "1"
+    print("dead stack after a PRF call, bytes that depend on SK.seed: " + ", ".join(f"{k} {v}" for k, v in res.items())
+          + (" (generic build: reported, not required)" if generic else " (must be 0)"))
+    assert generic or not any(res.values()), "a PRF fast path leaves secret-dependent stack behind"
+
+
 def main():
     emu = Emu()
-    emu.call("blake2s_setup")
-    emu.call("sha256_setup")
     emu.call("keccak_setup")
-    sigma, k, rc = emu.sym["g_sigma"], emu.sym["g_k"], emu.sym["g_rc"]  # the RAM tables, as on the device
+    rc = emu.sym["g_rc"]  # the RAM table, as on the device
     # Our own Keccak-f reference first: Keccak-256 of a short input, one permutation.
     lanes = [0] * 25
     lanes[0], lanes[16] = 0x01, 1 << 63
     assert struct.pack("<4Q", *keccakf_ref(lanes)[:4]) == keccak256(b"")
     counts = {}
     for _ in range(300):
-        h = struct.unpack("<8I", os.urandom(32))
         block = os.urandom(64)
-        m = struct.unpack("<16I", block)
-        t, f = int.from_bytes(os.urandom(4), "little"), (0, M32)[os.urandom(1)[0] & 1]
         n = os.urandom(1)[0] % 65
         msg = block[:n]
-
-        emu.put(BUF_H, struct.pack("<8I", *h))
-        emu.put(BUF_M, block)
-        counts["b2s_compress_asm"] = emu.call("b2s_compress_asm", BUF_H, BUF_M, t, f, sigma)
-        assert list(struct.unpack("<8I", emu.get(BUF_H, 32))) == b2s_compress_ref(h, m, t, f)
-
-        emu.put(BUF_M, msg.ljust(64, b"\0"))
-        counts["b2s_oneblock16_asm"] = emu.call("b2s_oneblock16_asm", BUF_H, BUF_M, n, sigma)
-        assert emu.get(BUF_H, 16) == hashlib.blake2s(msg).digest()[:16]
-
-        emu.put(BUF_H, struct.pack("<8I", *h))
-        emu.put(BUF_M, block)
-        counts["sha256_compress_asm"] = emu.call("sha256_compress_asm", BUF_H, BUF_M, k)
-        assert struct.unpack("<8I", emu.get(BUF_H, 32)) == sha256_compress(h, block)
-
-        emu.put(BUF_M, msg.ljust(64, b"\0"))
-        counts["sha256_oneblock16_asm"] = emu.call("sha256_oneblock16_asm", BUF_H, BUF_M, k)
-        assert emu.get(BUF_H, 16) == sha256_raw(msg.ljust(64, b"\0"))[:16]
 
         lanes = struct.unpack("<25Q", os.urandom(200))
         emu.put(BUF_S, interleaved(lanes))
@@ -201,7 +227,18 @@ def main():
         emu.put(BUF_M, msg.ljust(64, b"\0"))
         counts["keccak256_oneblock16_asm"] = emu.call("keccak256_oneblock16_asm", BUF_H, BUF_M, n, rc)
         assert emu.get(BUF_H, 16) == keccak256(msg)[:16]
-    assert sha256_compress(SHA256_IV, bytes(64))  # reference sanity
+
+        # The second permutation (keccak_v2_thumb2.S): in place; from another state, which
+        # stays as it was; from the destination itself.
+        emu.put(BUF_S, interleaved(lanes))
+        counts["keccakf1600_v2_asm"] = emu.call("keccakf1600_v2_asm", BUF_S, rc)
+        assert emu.get(BUF_S, 200) == interleaved(keccakf_ref(lanes))
+        emu.put(BUF_S, os.urandom(200))
+        emu.put(BUF_IN, interleaved(lanes))
+        counts["keccakf1600_v2_from_asm"] = emu.call("keccakf1600_v2_from_asm", BUF_S, rc, BUF_IN)
+        assert emu.get(BUF_S, 200) == interleaved(keccakf_ref(lanes)) and emu.get(BUF_IN, 200) == interleaved(lanes)
+        emu.call("keccakf1600_v2_from_asm", BUF_IN, rc, BUF_IN)
+        assert emu.get(BUF_IN, 200) == interleaved(keccakf_ref(lanes))
     # The Keccak sponge's C (absorb, pad, squeeze: bit interleaving) over several blocks.
     for n_words in (0, 1, 33, 34, 35, 68, 100):
         data = os.urandom(4 * n_words)
@@ -253,7 +290,15 @@ def main():
             v = keccak256(bytes(blk))[:16]
         expect = [w for lane in struct.unpack("<2Q", v) for w in interleave(lane)]
         assert list(struct.unpack("<4I", emu.get(BUF_H, 16))) == expect, steps
-    print("all 7 assembly functions match the reference on 300 random inputs and honour the calling convention;")
+    # The wipes: exactly the words asked for, at p and just below sp.
+    emu.put(BUF_S - 16, b"\xA5" * 232)
+    emu.call("keccak_wipe_asm", BUF_S, 51)
+    assert emu.get(BUF_S - 16, 232) == b"\xA5" * 16 + bytes(204) + b"\xA5" * 12
+    emu.put(STACK_TOP - 400, b"\xA5" * 400)
+    emu.call("keccak_stack_wipe_asm", 96)
+    assert emu.get(STACK_TOP - 400, 400) == b"\xA5" * 16 + bytes(384)
+    fast_paths(emu, counts)
+    print("all 5 assembly functions match the reference on 300 random inputs and honour the calling convention;")
     print("the Keccak-256 sponge matches over 0 to 400 bytes; the fused chain matches for 0 to 8 steps")
     for name, c in counts.items():
         print(f"  {name:30s} {c:6d} instructions")

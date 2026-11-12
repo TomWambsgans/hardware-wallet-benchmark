@@ -1,0 +1,26 @@
+    Finished `release` profile [optimized] target(s) in 0.07s
+     Running tests/ledger_p99r.rs (target/release/deps/ledger_p99r-6e3541345bddf4b2)
+
+running 2 tests
+test ledger_compat_sign ... ok
+line 0: expect accept got Ok(())
+line 1: expect accept got Ok(())
+line 2: expect accept got Ok(())
+line 3: expect accept got Ok(())
+line 4: expect accept got Ok(())
+line 5: expect accept got Ok(())
+line 6: expect accept got Ok(())
+line 7: expect accept got Ok(())
+line 8: expect accept got Ok(())
+line 9: expect accept got Ok(())
+line 10: expect accept got Ok(())
+line 11: expect reject got Err(InadmissibleEncoding)
+line 12: expect reject got Err(InadmissibleEncoding)
+line 13: expect reject got Err(InadmissibleEncoding)
+line 14: expect reject got Err(RootMismatch)
+line 15: expect reject got Err(RootMismatch)
+16/16 as expected
+test ledger_vectors_verify ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

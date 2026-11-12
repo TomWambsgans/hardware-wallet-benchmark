@@ -1,0 +1,191 @@
+# leanSPHINCS PoC app: APDUs
+
+Two builds of one source (`ledger-app/src/main.c`), version 0.2.0 (`scripts/build-dist.sh`):
+
+| build | app name | file | for |
+|---|---|---|---|
+| device mode (the default) | `leanSPHINCS PoC` | `dist/leansphincs-poc-device.apdu` | the signer: seed and randomness from the device |
+| test build (`LS_TEST_MODE=1`) | `leanSPHINCS TEST` | `dist/leansphincs-poc-test.apdu` | known-answer tests and the measurements; **never a real key** |
+
+Host side: `host/poc_app.py`. The signer behind the commands is `ledger-app/src/crypto/ls_dev.{h,c}`
+(`SPEC.md`).
+
+All commands: CLA `E0`, short APDUs (`CLA INS P1 P2 Lc data`), integers big-endian. A response is
+`data ‖ SW`; `9000` is success. Nothing is confirmed on the screen (research app). **P1, P2 and the
+length are checked on every command**: a P1 or P2 the table does not list answers `6A86`, a length
+it does not list `6700`, and nothing is done.
+
+Only the test build (INFO flag bit 0) accepts a host-chosen seed, host-chosen randomness, SET_STATE
+and a step budget, and only it reports counts, stages and GET_STATS. Only the device-mode build
+makes a key from the device's random generator. Whatever one build refuses for being the other
+answers `B006`. Each build loads only keys of its own mode (SPEC 4.1, 6.1).
+
+## Commands
+
+| INS | name | P1 | P2 | data | response |
+|---|---|---|---|---|---|
+| 01 | INFO | 0 | 0 | none | 29 bytes, below |
+| 02 | KEYGEN | 0 begin | 0 | none (device mode: a new seed), or seed(32) ‖ epoch(4) (test build) | keygen status |
+| 02 | KEYGEN | 0 begin | 1 rotate | none | keygen status |
+| 02 | KEYGEN | 1 step | 0 | none; test build: or budget(4) | keygen status |
+| 02 | KEYGEN | 2 status | 0 | none | keygen status |
+| 03 | GET_PUBKEY | 0 | 0 | none | PK.seed(16) ‖ PK.root(16) |
+| 04 | SIGN | 0 begin | 0 | message(32); test build: or message(32) ‖ rnd_seed(32) | sign status |
+| 04 | SIGN | 1 step | 0 | none; test build: or budget(4) | sign status |
+| 05 | GET_SIG | chunk i (0..18) | 0 | none | signature bytes [240 i, 240 i + 240) (the last chunk has 100) |
+| 06 | GET_STATS | 0 | 0 | none | test build: 135 bytes, below; device mode: `B006` |
+| 07 | BENCH | mode 0..17 | 0 (mode 4: size class 0..2; modes 1..3, 8, 10..14: 0 the build's path, 1 the generic one) | count(4) | 16 bytes (mode 5: 32), below |
+| 08 | NOP | 0 | 0 | none | none (round-trip baseline) |
+| 09 | SET_STATE | 0 | 0 | s(2) | none; test mode only |
+| 0A | RESET | 0 | 0 | ASCII `RESET` | none |
+
+### INFO (01)
+
+| bytes | content |
+|---|---|
+| 0..3 | app version: major, minor, patch |
+| 3..19 | the parameter set: the 16 key-shaping bytes of `enc` (SPEC 3.1) without the epoch: profile 1, FTS kind 0, n 16, h 24, d 1, k 17, a 10, v 64, digit bits 2, T (2 bytes) 127, digest bytes 25, digest layout 1, kept bits 11, kept-set layout 1, secret layout (1 or 2). P99r with layout 2: `0100101801110a4002007f19010b0102` |
+| 19 | key status: 0 none, 1 key generation running (resumable), 2 ready |
+| 20..24 | key epoch |
+| 24..26 | state count (used leaves; 0 unless the key is ready) |
+| 26 | flags: 01 test build, 02 never-reuse build, 04 state consistent (the state page passed its checks), 08 key generation in progress, 10 signature in progress, 20 a signature is ready for GET_SIG, 40 the stored key was made by the other build mode and is not loaded, 80 the stored public key failed its check at load and the key is not loaded |
+| 27..29 | key generation progress: the next kept leaf (0..2047), 0 if none runs |
+
+### KEYGEN (02)
+
+- **begin** runs phase A (seed', the kept table: 208 permutations, the table and header writes) and
+  the first slice of the tree. An existing key is destroyed at once, without confirmation.
+  - no data, P2 = 0: **device mode only**: a fresh 32-byte seed from the device's random generator
+    (`cx_rng_no_throw`), epoch 0. A test build answers `B006`: it never holds a key whose seed the
+    host does not know.
+  - no data, P2 = 1: rotation, the stored seed at epoch + 1 (`6985` if there is no ready key of
+    this build's mode; `B007` at epoch 2^32 − 1: the epoch never wraps).
+  - 36 bytes, P2 = 0: **test build only**: the host's seed and epoch (`B006` in device mode).
+- **step** runs one slice: kept leaves until the next one would pass the budget of 11,600
+  permutations (at least one leaf is always done), flushes the cache pages and writes the
+  checkpoint page. In the test build 4 bytes of data set another budget; in device mode a step with
+  data answers `6700` (the host does not choose the budget). When the tree is complete the steps go
+  on with the **re-check** (SPEC 4.2 phase V: the tree again from the stored caches, 51,639
+  permutations for the vector key, 5 slices); only then is the key ready. If the re-check fails the
+  answer is `B003` and there is no key. After a restart (power cut, app closed) the same command
+  continues from the last checkpoint (the re-check from its start): INFO shows key status 1.
+- **status** returns the same record without working.
+
+Keygen status, test build: `more(1) ‖ next kept leaf(2) ‖ permutations of this APDU(4) ‖ permutations
+of the key generation so far(4)`; device mode: `more(1) ‖ next kept leaf(2)` only (the tree's
+permutation count depends on the kept set). `more` = 1: call step again, 0: the key is ready (next
+kept leaf = 2,048; it is also 2,048 during the re-check). After a resume the running total restarts
+(it counts since the app started). `B005` if no key generation is in progress, `6985` for status
+with no key.
+
+For the vector key: 51 APDUs (1 begin + 45 tree steps + 5 re-check steps), 578,622 permutations,
+the largest APDU 11,798 (begin: 208 + 11,590).
+
+### SIGN (04), GET_SIG (05)
+
+- **begin** refuses at the cap (`B001` when 1,024 leaves are used: rotate) and when the state page
+  failed its checks at load (`B002`), draws the 16 hedging bytes (the device's random generator, or
+  the test DRBG when a 32-byte `rnd_seed` follows the message: test build only, else `B006`) and
+  computes R0. No other work.
+- **step** works for about the budget (11,600 permutations; units: one grind attempt, one FORS tree
+  of 2,559, one counter trial, the final part of at most about 520): the grind, **the state write
+  at acceptance**, FORS, the counter search, chains, path, the three fault checks, then **the leaf
+  tag** (SPEC 4.6: written before the first signature of a leaf is released, compared on a reused
+  leaf; a mismatch answers `B003` and nothing is released). `more` = 1: call again; 0: the signature
+  passed the checks and waits for GET_SIG. Test build: 4 bytes of data set another budget; device
+  mode: a step with data answers `6700`.
+- Sign status: device mode: `more(1)` only. Test build: `more(1) ‖ stage(1) ‖ permutations of this
+  APDU(4) ‖ permutations so far(4)` (both without the test DRBG's); stage 1 grind, 2 FORS, 3 counter
+  search, 4 final part, 5 done. The stage and the counts would reveal the attempt count, hence test
+  build only. What a device-mode build still shows its host is the time each step takes (SPEC 4.7).
+- **GET_SIG** returns 240-byte chunks of the 4,420-byte signature, `B005` unless a signature is
+  ready. A new SIGN begin, KEYGEN begin, SET_STATE or RESET discards it. An abandoned signature
+  (no further step) leaves its leaf marked used, without a tag: that leaf is never signed again.
+
+### GET_STATS (06), test build
+
+Device mode: `B006`, no data (the permutation total of a signature is the attempt count plus known
+terms). Test build, 135 bytes:
+
+| bytes | content |
+|---|---|
+| 0..4 | total permutations of the last operation (test DRBG excluded) |
+| 4..64 | 15 counters of 4 bytes, the reference's phases in this order: keygen_seed, keygen_kept, keygen_leaves, keygen_nodes, keygen_surrogates, prf_msg, grind, fors, wots_counter, wots_secrets, wots_chains, path, check_digest, check_verify, test_rng |
+| 64..91 | of the current or last signature (zero otherwise): attempts(4), kept hits(4), used-leaf hits(4), coin draws(4), reused leaf(1), WOTS+C counter(4), rank(2), step APDUs(4) |
+| 91..123 | Keccak-256 of the 256-byte state bitmap (the bitmap itself is never exported) |
+| 123..135 | appended in 0.2.0: the counters tag(4) and keygen_recheck(4), then the tagless skips of the signature(4) |
+
+"Last operation" is the key generation (since begin or since the app started), the signature, or
+at start-up the key load (4 permutations: 3 for the key, 1 for the header's root check).
+
+### BENCH (07)
+
+`count` (4 bytes) repetitions; the host times the APDU and subtracts a NOP round trip.
+
+| P1 | work | response |
+|---|---|---|
+| 0 | `count` bare Keccak-f[1600] permutations | 16 bytes of state |
+| 1 | `count` calls of F (64-byte tweaked hash, the chain step and FORS leaf), output fed back | 16 |
+| 2 | one chain of `count` steps | 16 |
+| 3 | `count` calls of H (80-byte tweaked hash: tree nodes; the PRF has the same shape) | 16 |
+| 4 | `count` NVM writes into a 16,384-byte scratch area; P2 = 0: 1 byte, 1: 512 bytes (one page), 2: 16,384 bytes (zeros and a second scratch area holding a fixed pattern in turn; there is no RAM for a 16 KB source). The signer's storage is neither read nor written | `count`(4) ‖ 12 zero bytes: no byte read from flash is returned |
+| 5 | `count` calls of the OS's Keccak-256 over 64 bytes (the first byte is the previous digest's first byte, the first input all zero) | the last digest (32) |
+| 6, 7 | `count` bare permutations with the base app's Keccak-f (6, `keccak_thumb2.S`) and with the second version (7, `keccak_v2_thumb2.S`); mode 0 uses the build's choice (`KECCAK_PERM`) | 16 bytes of state |
+| 8 | `count` calls of PRF (80 bytes; SK.seed = the previous output and 16 zero bytes) | 16 |
+| 9 | `count` calls of PRF2 on a prepared input state (hash address 0 .. count - 1), as the signer derives its secrets | the last output's two halves XORed (16) |
+| 10 | `count` calls of Enc (68 bytes), counters 0 .. count - 1 | the last hash (16) |
+| 11 | `count` calls of H_msg (84 bytes; R = the previous digest's first 16 bytes) | 16 |
+| 12 | `count` chains of 3 steps, each from the previous end | 16 |
+| 13 | `count` grind attempts from R = 0 (H_msg, leaf field, R + 1), acc = 31 acc + leaf field | acc (4) and R's last 12 bytes |
+| 14 | `count` counter trials 0 .. count - 1 (Enc and the digit sum), acc = 31 acc + sum | acc (4) and 12 zero bytes |
+| 15, 16, 17 | F, H and the 3-step chain on a prepared input state with the value kept as lanes (`ls_th_f`, `ls_th_h`, `ls_th_chain`) | as modes 1, 3, 12 |
+
+P2 for modes 1 to 3 and 8 to 14 (except 9): 0 = the build's path (the single-block fast paths of
+`ls_hash_fast.c` unless the app was built with `LS_HASH_FAST=0`), 1 = the generic path
+(`ls_hash_generic.c`: byte block, absorb, pad, squeeze). Both give the same response. All inputs
+of modes 6 to 17 are zero and the address is that of modes 1 to 3.
+
+### SET_STATE (09), test mode
+
+`s` (2 bytes, 0..2048): the state bitmap gets `s` bits at ranks `(1021 r + 7) mod 2048`, `r < s`
+(SPEC 6.2), the count is `s`, the state page is written and **the tag region is cleared**: a
+preloaded leaf has no tag, so it is never reused. `6985` without a ready key, `B006` in a
+device-mode build.
+
+### RESET (0A)
+
+Erases the header (seed, public key), the checkpoint, the state and the kept table (15 pages) and
+forgets the key in RAM. The caches stay in flash; they are rewritten by the next key generation.
+
+## Status words
+
+| SW | meaning |
+|---|---|
+| 9000 | success |
+| 6700 | wrong length |
+| 6985 | no key (or key generation not finished) |
+| 6A86 | wrong P1 or P2 |
+| 6D00 / 6E00 | unknown INS / CLA |
+| 6F03 | the OS's Keccak failed (BENCH 5) |
+| B001 | key exhausted: 1,024 leaves used, rotate to the next epoch |
+| B002 | the stored state page failed its checks at load (magic, check word, epoch, root, count ≠ popcount: a page of zeros, an erased or a torn page); signing is refused |
+| B003 | a fault check failed (digit sum on the walked steps, digest, verify before release, leaf tag): nothing is released, the leaf stays used. From KEYGEN step: the re-check of the stored caches failed, there is no key |
+| B004 | 2^24 grind attempts or counters without success |
+| B005 | no such operation in progress (step without begin, GET_SIG without a signature) |
+| B006 | not in this build mode: a host-chosen seed, randomness, state, step statistics in a device-mode build; a key from the device's random generator in a test build |
+| B007 | rotation refused: the key is at the last epoch (2^32 − 1) |
+
+## NVM layout (the first 187,904 bytes = 367 pages of 512 of `N_nvm_real`; SPEC 4.1)
+
+| offset | bytes | content |
+|---|---|---|
+| 0 | 512 | header: `LSP1`, profile, layout, status, epoch(4), seed(32), PK(32), build mode (76 bytes used) |
+| 512 | 512 | key-generation checkpoint: next kept leaf(2), stack depth(1), 24 × (level, index(3), value(16)), 10 write-back cursors, check word(4) (497 bytes used) |
+| 1,024 | 512 | state: bitmap(256), count(2), epoch(4), `LSS1`, PK.root(16), check word(4) (286 bytes used) |
+| 1,536 | 6,144 | kept table: 2,048 × 3 bytes, sorted |
+| 7,680 | 32,768 | leaf cache: the WOTS+C public key of each kept leaf, by rank |
+| 40,448 | 131,072 | level cache: levels 12..23 (131,040 bytes used) |
+| 171,520 | 16,384 | leaf tags: 8 bytes per kept leaf, by rank (SPEC 4.6) |
+
+The next 2 × 16,384 bytes (64 pages) are the two scratch areas that only BENCH 4 writes, and one
+last page is never written: 432 pages (221,184 bytes) of NVM data in all.
