@@ -1,62 +1,76 @@
-# Device session for app 0.2.2: v3a against the second version (layout 3)
+# Device session for app 0.3.0 (layout 3, the second version of the permutation)
 
-**Approval.** The independent safety review of 2026-11-12 (`notes/ledger-poc/safety-review-combined.md`)
-approved the two layout-3 TEST builds after host-side changes; those changes are made and
-re-verified (`notes/ledger-poc/session-scripts-fix.md`), and the four lines (`.apdu` and `.elf` of
-`test-layout3-v3a` and `test-layout3`) are now in `scripts/APPROVED-APDU-SHA256`. `scripts/load.sh`
-loads those two builds and refuses every other one. Nothing of 0.2.2 has run on a device. Every rule of `SAFETY.md` holds; this page only orders the
-work. Background: `notes/ledger-poc/combined.md`, `notes/ledger-poc/keccak-v3.md`.
+**What this is.** The procedure for the next measurement run on a Nano S+: the 0.3.0 layout-3
+TEST build, the configuration that won the session of 2026-11-12 (app 0.2.2, part B:
+`results/session-0.2.2/v2-layout3.json`; key generation 90.8 s, 50 signatures in 11.29 s mean,
+5,957 permutations/s in signing, every signature verified). 0.3.0 is that code minus the keccak-v3
+permutation (v3a measured 167.0 us against the second version's 162.5 us and was removed). Every
+rule of `SAFETY.md` holds; this page only orders the work. Background:
+`notes/ledger-poc/fold-0.3.0.md`; the 0.2.2 session: `notes/ledger-poc/combined.md`,
+`results/README.md`.
 
-**Which binaries, in which order**
+**Which binary**
 
-| order | file (`dist/`) | app name | permutation of the signer | what runs on it |
-|---|---|---|---|---|
-| first | `leansphincs-poc-test-layout3-v3a.apdu` | leanSPHINCS TEST | v3a (`KECCAK_PERM=3`, never run on a device) | M0 (every permutation and probe row: v2, v3a, v3b side by side), M2, M4 (no power cut), M3 (50 signatures), M1 (up to 32 s, at most the app's cap) |
-| second | `leansphincs-poc-test-layout3.apdu` | leanSPHINCS TEST (replaces the first) | the second version (device-proven) | M4 (no power cut), M3 (50 signatures) |
+| file (`dist/`) | app name | SHA-256 of the `.apdu` (`.elf`) | what runs on it |
+|---|---|---|---|
+| `leansphincs-poc-test-layout3.apdu` (`scripts/load.sh test`) | leanSPHINCS TEST | `87038fa052e20a833f72e29b5935279c967285f4c478f276ea9e57ba6822aead` (`42bfc3392fac602b75859ee5a3073338e6715cbadfb1e587a6096a1c0aaa8333`) | M0 (every BENCH row, the permutation rows checked against the reference), M2, M4 (no power cut), M3 (50 signatures), M1 (up to 32 s, at most the app's cap) |
 
-Hashes: `dist/SHA256SUMS` (also in `scripts/APPROVED-PENDING-REVIEW` and `notes/ledger-poc/combined.md`).
-The device-mode builds (`leansphincs-poc-device-layout3[-v3a].apdu`) are not part of this session.
+It is in `scripts/APPROVED-APDU-SHA256` with the device-mode layout-3 build (`22b089a5...`), which
+is not part of this session. Nothing else loads.
 
 **One command** runs the session, step by step, and stops at the first error:
 
-    scripts/device-session.sh            # part A (v3a), then part B (v2); about 25 minutes
-    scripts/device-session.sh summary    # the side-by-side table again, from the result files
+    scripts/device-session.sh            # load, first contact, M0, M2, M4, M3 (50), M1; about 20 minutes
+    scripts/device-session.sh short      # load, first contact, M4, M3 (50): the 2026-11-12 numbers again
+    scripts/device-session.sh summary    # the summary again, from the result file
 
-It asks for a typed `ok` before each step, after you have looked at the device; anything else
-stops it. **It stops by itself at the first error** (below, "What a stop looks like"): any timeout
-(no answer within 60 s), USB error, unexpected status word, failed check of a result, or a v3a
-permutation slower than the 245 us the app's caps assume. It never retries, never resumes, and
-never loads the second build after a failure. Results: `results/session-0.2.2/v3a-layout3.json`, `v2-layout3.json`, and a log of the
-whole session in the same directory. It never asks for a power cut. It was rehearsed end to end
-on Speculos (`tests/emu/device_session_rehearsal.sh`), and with the emulator killed (or not
-answering) while an APDU of M0, M1, M3 or M4 was in flight: each time the script stopped at once
-with a non-zero exit and contacted nothing more (`notes/ledger-poc/session-scripts-fix.md`). The
-emulator says nothing about timing or about what the secure element tolerates.
+**The two questions and the words they want.**
+
+- `scripts/load.sh` asks once: "Does this device hold ONLY a throwaway recovery phrase?". **Type
+  the word `yes` and press Enter** (`ok` is accepted too; upper or lower case, spaces ignored).
+  Any other answer loads nothing and sends nothing to the device; the session then ends with
+  "not loaded" (exit status 3) **without** the `SESSION-STOPPED` mark: start it again when ready.
+  (On 2026-11-12 this prompt took only `yes`, refused another answer and stopped the session once;
+  `results/session-0.2.2/session-20261112T132452.log`.)
+- Before each step the session asks about what the device shows. **Type the word `ok` and press
+  Enter to go on** (`yes` is accepted too). Anything else stops the session: answer anything else
+  whenever you see something abnormal.
+
+**It stops by itself at the first error** (below, "What a stop looks like"): any timeout (no answer
+within 60 s), USB error, unexpected status word, failed check of a result, or a permutation slower
+than 180 us (the speed at which the app's cap of 250,000 permutations in one APDU would pass 45 s;
+the device measured 162.5 us). It never retries and never resumes. Results:
+`results/session-0.3.0/test-layout3.json` and a log of the whole session in the same directory. It
+never asks for a power cut. It was rehearsed end to end on Speculos
+(`tests/emu/device_session_rehearsal.sh`), and with the emulator killed (or not answering) while an
+APDU of the first contact, M0, M1, M3 or M4 was in flight, and with a permutation row made slower
+than 180 us: each time it stopped at once with a non-zero exit and contacted nothing more
+(`notes/ledger-poc/fold-0.3.0.md`). The emulator says nothing about timing or about what the
+secure element tolerates.
 
 ## What a stop looks like
 
-The host prints the failing APDU's error (for example `M0 perm v3a  FAILED (TimeoutError: no
-response within 60.0s): STOP`, or `M1 one APDU of ... permutations: FAILED (...): STOP`, or
+The host prints the failing APDU's error (for example `M0 perm v2_reference  FAILED (TimeoutError:
+no response within 60.0s): STOP`, `M1 one APDU of ... permutations: FAILED (...): STOP`, or
 `M4 slice 11 FAILED (...): STOP`), a Python traceback, `STOP: M0 failed: ...`, and then the
 session's banner:
 
     ################################################################################################
-    STOP at M0 (v3a-layout3): host/poc_bench.py --only M0 exited with 1 (the error is printed just above)
+    STOP at M0 (test-layout3): host/poc_bench.py --only M0 exited with 1 (the error is printed just above)
     do not retry; unplug, check the device screen, and report
     Nothing more was sent to the device and nothing more will be loaded. Do not rerun this script.
-    DEVICE-SESSION.md, 'At the first abnormal sign'. Log: results/session-0.2.2/session-....log
+    DEVICE-SESSION.md, 'At the first abnormal sign'. Log: results/session-0.3.0/session-....log
     ################################################################################################
 
-The script exits with status 1. `STOP at <step>` names the exact point: `preflight`, `part A:
-scripts/load.sh ...`, `first contact (KECCAK_PERM n)`, `M0 (v3a-layout3)` ... `M1 (v3a-layout3)`,
-`part B: ...`, or a shell line (`command failed (exit n) at scripts/device-session.sh line N: ...`).
-The result file keeps every row measured before the stop and a `"stopped"` record (step, error,
-time); `results/session-0.2.2/SESSION-STOPPED` is written, and the script refuses to start again
-(any part) while that file exists. Do not delete it to "try again": that is a decision for after
-the report.
+The script exits with status 1. `STOP at <step>` names the exact point: `preflight`,
+`scripts/load.sh test`, `first contact`, `M0 (test-layout3)` ... `M1 (test-layout3)`, or a shell
+line (`command failed (exit n) at scripts/device-session.sh line N: ...`). The result file keeps
+every row measured before the stop and a `"stopped"` record (step, error, time);
+`results/session-0.3.0/SESSION-STOPPED` is written, and the script refuses to start again while
+that file exists. Do not delete it to "try again": that is a decision for after the report.
 
 **What to do: do not retry; unplug, check the device screen, and report.** Then follow "At the
-first abnormal sign" below (steps 11 to 13) and send the log, the JSON file and `SESSION-STOPPED`.
+first abnormal sign" below and send the log, the JSON file and `SESSION-STOPPED`.
 
 What stops the session (each is "the first abnormal sign"):
 
@@ -67,8 +81,7 @@ What stops the session (each is "the first abnormal sign"):
 - any status word other than `9000`, except `6A86` ("no such BENCH mode"), which M0 records as a
   refused row; this session then stops anyway, because every M0 row must be answered;
 - M0: a permutation row whose result differs from the reference, a refused row, or a permutation
-  the caps price at 245 us (`v3a`, every BENCH 33 row, and the signer's rows in the v3a build)
-  measured slower than 245 us: the caps' 45 s bound on one APDU would not hold;
+  measured slower than 180 us;
 - M1: any probe that fails (it is recorded, then the script stops);
 - M4: a lost link during the key generation. No power cut is made in this session, so there is
   nothing to resume: the script stops, sends no INFO, and does not continue the key generation;
@@ -80,46 +93,41 @@ What stops the session (each is "the first abnormal sign"):
 1. **A throwaway recovery phrase only.** Set the Nano S+ up as a new device with a fresh phrase
    and a PIN that you will not mistype (three wrong PINs wipe it by design). No passkeys / FIDO2
    resident keys, no Passwords-app entries, nothing a factory reset would destroy. Restore the real
-   phrase only after step 14.
+   phrase only after the last step.
 2. **Delete any earlier build of this app** from the dashboard, or with
    `.venv/bin/python -m ledgerblue.deleteApp --targetId 0x33100004 --appName "leanSPHINCS TEST"`
    (and `"leanSPHINCS PoC"`). Work only from this tree.
-3. **Check the files**: `cd dist && sha256sum -c SHA256SUMS` prints twelve `OK`;
-   `dist/BUILD-INFO.txt` says app version 0.2.2. The approved list holds the lines of the
-   two `.apdu` and two `.elf` of the table above: `2114076d...16c9  leansphincs-poc-test-layout3-v3a.apdu`
-   and `b207386b...3899  leansphincs-poc-test-layout3.apdu` (and their `.elf`). No
-   `results/session-0.2.2/SESSION-STOPPED` from an earlier attempt.
+3. **Check the files**: `cd dist && sha256sum -c SHA256SUMS` prints eight `OK`;
+   `dist/BUILD-INFO.txt` says app version 0.3.0; the test build's `.apdu` is `87038fa0...aead`. No
+   `results/session-0.3.0/SESSION-STOPPED` from an earlier attempt.
 4. Device settings: auto-lock off (or long), PIN entered, dashboard shown. Plug it directly into
-   the computer, no hub. Close Ledger Live and anything else that talks to the device.
+   the computer, no hub. Close Ledger Live and anything else that talks to the device. **Do not
+   cut the power at any point of this session.**
 5. Keep this page open. Note the time at each step.
 
 ## The session (`scripts/device-session.sh`)
 
-6. **Load the v3a build** (the script calls `scripts/load.sh test layout3-v3a`): it checks the
-   allow-list, prints the warning, asks whether the device holds only a throwaway phrase (type
-   `yes`), and the device asks twice for permission: accept. Normal: the install takes longer than
-   a usual app (221 KB of storage); `leanSPHINCS TEST` opens with "TEST MODE / unsigned PoC".
-7. **First contact** (automatic after your `ok`): INFO must say version `0.2.2`, a test build, no
-   key; ten NOPs; BENCH 34 must say `KECCAK_PERM 3`; four short permutation runs of 100 (BENCH 0,
-   32, and 33 with the second version and v3a), each answered well under a second. Any other
-   answer stops the script: it is not the build you meant to load.
-8. **M0** (2 to 3 minutes, short APDUs): the hash paths, the layouts, then the permutation rows
-   (`v2_reference`, `v3a`, `v3b`, `base_v1`, `signer_stack`, `signer_global_0_mod_32`; each
-   result is checked against the reference) and the 15 probes. The script prints them side by
-   side with the model: v3a 143.3 us if rotated operands are free (H1), 155.5 if one written by the
-   previous instruction costs a cycle (H2), 212.6 if every one costs a cycle (H3); v3b 144.8 /
-   144.8 / 214.5; the second version 162.5 to 162.8 (measured on 2026-11-11).
-9. **M2** (seconds): 40, 40 and 6 NVM writes. **M4**: the key generation to its end, about 47 APDUs
-   of about 2 s, **no power cut**; it must end with the vector's public key. **M3**: 50
-   signatures of about 10 s each (about 9 minutes); each is verified and replayed against the
-   reference. **M1** last: one APDU each of about 1, 2, 4, 8, 16 s, then one at the app's cap of
-   183,673 permutations (about 26 s if v3a is as fast as modelled, at most 43 s at its worst
-   model; never more than 45 s, since M0 stopped the session if v3a is slower than 245 us). During
-   every APDU the screen is frozen and comes back.
-10. **Load the second-version build** (`scripts/load.sh test layout3`: it replaces the TEST app,
-    whose storage goes with it), first contact with `KECCAK_PERM 2`, **M4** (no power cut), **M3**
-    (50 signatures). The script ends with the summary: M3's rate and mean of both builds and their
-    ratio, against Tom Wambsgans' 5,774 permutations/s.
+6. **Load** (the script calls `scripts/load.sh test`): it checks the allow-list, prints the
+   warning, asks whether the device holds only a throwaway phrase (**type `yes`**), and the device
+   asks twice for permission: accept both on the device. Normal: the install takes longer than a
+   usual app (221 KB of storage); `leanSPHINCS TEST` opens with "TEST MODE / unsigned PoC".
+7. **First contact** (automatic after your `ok`): INFO must say version `0.3.0`, a test build,
+   secret layout 3, no key; ten NOPs; three short permutation runs of 100 (BENCH 0, and 32 with the
+   state on the stack and in a global), each answered well under a second. Any other answer stops
+   the script: it is not the build you meant to load.
+8. **M0** (about 2 minutes, short APDUs): the bare permutation and the hash paths, the layout rows
+   (BENCH 18 to 20), then the two permutation rows of BENCH 32, each checked against the
+   reference: 162.5 us and 159.5 us on 2026-11-12.
+9. **M2** (seconds): 40, 40 and 6 NVM writes (2.5 ms a page on 2026-11-12). **M4**: the key
+   generation to its end, 47 APDUs of about 2 s, **no power cut**; it must end with the vector's
+   public key (90.8 s on 2026-11-12). **M3**: 50 signatures at the worst state (1,023 used leaves),
+   11.3 s each on average on 2026-11-12 (about 10 minutes); each is verified and replayed against
+   the reference. **M1** last: one APDU each of about 1, 2, 4, 8, 16 and 32 s (at most the app's
+   cap of 250,000 permutations, 40.6 s at 162.5 us; never more than 45 s, since M0 stopped the
+   session if the permutation is slower than 180 us). During every APDU the screen is frozen and
+   comes back.
+10. The script ends with the summary: M3's mean, p99 and rate against Tom Wambsgans' 5,774
+    permutations/s and against the 5,957/s of 2026-11-12.
 
 **A normal run**: every APDU answers `9000` or a documented refusal (`6A86`, `6700`, `6985`, `B001`,
 `B004` to `B008`); no Ledger logo, no PIN prompt, no "Booting" screen; the device answers NOP
@@ -142,8 +150,9 @@ from the reference (the script stops with an assertion).
 
 11. **Stop. If the script has not stopped by itself, answer anything but `ok`, or press Ctrl-C if
     an APDU hangs (it gives up by itself after 60 s). Do not retry; unplug, check the device
-    screen, and report. Send nothing more, do not rerun the script, do not reload the app.** Write down the last line the host printed, the
-    time and what the screen shows. The log is in `results/session-0.2.2/`.
+    screen, and report. Send nothing more, do not rerun the script, do not reload the app.** Write
+    down the last line the host printed, the time and what the screen shows. The log is in
+    `results/session-0.3.0/`.
 12. If the screen is frozen: wait one more minute, then unplug once, replug, enter the PIN
     carefully. If it boots to the dashboard: delete the app (step 2) before anything else and
     report. Do not try the same command again: the one public count is three resets to
@@ -156,7 +165,4 @@ from the reference (the script stops with an assertion).
 ## Afterwards
 
 14. Delete the app (step 2). Then restore the real phrase, or keep the device as a test device.
-15. Send `results/session-0.2.2/` (both JSON files and the log). What the rows decide is in
-    `notes/ledger-poc/keccak-v3.md` (section "Device bench rows"): v3a near 143 us => adopt v3a as
-    the default in a later version (after its own review); v3a near 155 and v3b near 145 => v3b;
-    both at or above 162 => keep the second version.
+15. Send `results/session-0.3.0/` (the JSON file and the log).

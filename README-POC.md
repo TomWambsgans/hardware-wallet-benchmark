@@ -8,23 +8,17 @@ one-time key signed (an 8-byte tag), and refuses to sign after 1,024.
 The exact signer is `SPEC.md`; the APDUs are `APDU.md`; this file is how to build, load,
 measure and read the results.
 
-**Version 0.2.2 (this tree, 2026-11-12): the binaries in `dist/` await the independent safety
-review; `scripts/load.sh` refuses every one of them until the reviewer moves its hash from
-`scripts/APPROVED-PENDING-REVIEW` to `scripts/APPROVED-APDU-SHA256`** (`SAFETY.md`, top). 0.2.2 is
-the safety-fixed 0.2.1 plus a new Keccak-f selectable at build time (`KECCAK_PERM=3`, "v3a": the
-rho rotations folded into operands, `notes/ledger-poc/keccak-v3.md`); the default builds keep the
-second version (`KECCAK_PERM=2`, the permutation that ran on the device); the layout-3 builds with
-v3a are `dist/leansphincs-poc-{test,device}-layout3-v3a.*` (`scripts/load.sh test layout3-v3a`).
-Test builds have three new BENCH modes (33 to 35), capped like every other. The device session
-that compares the two permutations: `DEVICE-SESSION.md` (`scripts/device-session.sh`).
-**The hash table below is of 0.2.1** (the approved builds of `data/phase3/keccak-opt2/tree/dist/`);
-this tree's hashes are in `dist/SHA256SUMS` and `scripts/APPROVED-PENDING-REVIEW`.
-
-**The binaries in `dist/` have not run on a device.** They were built with Ledger's pinned SDK
-on 2026-11-11, run under the Speculos emulator and checked against
-known-answer vectors. An earlier revision (the "measured app" of `notes/ledger-poc/merge.md`) was
-measured on a Nano S+ (`results/poc-nanosp.json`); the permutation rows of
-`results/poc-perm-nanosp.json` come from the withdrawn test build of this tree.
+**Version 0.3.0 (this tree, 2026-11-12): the device-proven configuration.** Secret layout 3
+(eight secrets per PRF call, SPEC 3.4 and D20) is the default of both builds, and the second
+version of the Keccak permutation (`KECCAK_PERM=2`) is the only optimized one. This is the code
+that ran on a Nano S+ on 2026-11-12 as app 0.2.2 (`results/session-0.2.2/v2-layout3.json`: key
+generation 90.8 s, 50 signatures at the worst state in 11.29 s mean, 5,957 permutations/s in
+signing, every signature verified), minus the keccak-v3 permutation that 0.2.2 also carried (v3a
+measured 167.0 us a permutation against the second version's 162.5 us: slower, so removed with
+its BENCH modes 33 to 35). All the safety fixes and caps of 0.2.1 are in. **The two layout-3
+builds of `dist/` are the only ones `scripts/load.sh` loads** (`scripts/APPROVED-APDU-SHA256`;
+what proved them: `SAFETY.md`, top). They have not themselves run on a device: the same source
+did, with v3 in it (`notes/ledger-poc/fold-0.3.0.md`).
 
 ## Safety: read this before loading anything
 
@@ -72,48 +66,51 @@ of repeated resets.** What was done (`SAFETY.md`, `notes/ledger-poc/safety-rebui
 `notes/ledger-poc/safety-review.md`, `notes/ledger-poc/safety-fixes.md`): mode 48 and every other
 experimental permutation variant are gone; what remains in BENCH is plain computation over the
 app's own data; the review found no host input that leaves the app's memory, and required three
-changes, which the builds in `dist/` (version 0.2.1, 2026-11-11 19:07) have: one APDU can no
-longer be made to compute longer than about 45 s (a BENCH count or a test build's step budget
-above the cap answers `B008`), BENCH 4 cannot wear the flash, and a damaged kept table can no
-longer overrun the tree walk's stack. `scripts/load.sh` loads only the approved builds
-(`scripts/APPROVED-APDU-SHA256`). **Do not load any binary of this tree built before 2026-11-11
-19:07** (hashes in `SAFETY.md`).
+changes, which every build since 0.2.1 has: one APDU can no longer be made to compute longer than
+about 45 s (a BENCH count or a test build's step budget above the cap answers `B008`), BENCH 4
+cannot wear the flash, and a damaged kept table can no longer overrun the tree walk's stack.
+`scripts/load.sh` loads only the approved builds (`scripts/APPROVED-APDU-SHA256`): today the two
+0.3.0 layout-3 builds, and **no earlier build of this tree** (0.1 / 0.2.0 without caps, 0.2.1,
+0.2.2; hashes in `SAFETY.md`).
 
-**Power cuts.** Unexpected resets are what the protection mode is reported to count. Nothing in
-this README asks you to cut power any more unless you opt in (`host/poc_bench.py --power-cut`,
-section "Run the measurements").
+**The rules, in short** (the procedure: `SAFETY.md`; a scripted session: `DEVICE-SESSION.md`):
 
-Even so: nobody outside Ledger knows the full list of what the device reacts to, and these builds
-have not run on a device. Treat every load of this app as something that may cost you whatever is
-on the device. The loading procedure, step by step, with what a normal run looks like and what to
-do at the first abnormal sign, is in `SAFETY.md`.
+1. **Throwaway recovery phrase only.** `scripts/load.sh` asks "Does this device hold ONLY a
+   throwaway recovery phrase?": the word that loads is **`yes`** (`ok` is accepted too, any case);
+   anything else loads nothing and sends nothing to the device.
+2. **No power cuts** while the app works. Nothing here asks for one unless you opt in
+   (`host/poc_bench.py --power-cut`); `scripts/device-session.sh` never does.
+3. **At the first abnormal sign, stop** (a USB error, a timeout, a reboot, the Ledger logo,
+   "Booting", an unexpected PIN prompt, a frozen screen): send nothing more, do not retry, unplug,
+   and report. `scripts/device-session.sh` asks before each step; the word that goes on is
+   **`ok`** (`yes` is accepted too); anything else stops the session.
+
+Even so: nobody outside Ledger knows the full list of what the device reacts to. Treat every load
+of this app as something that may cost you whatever is on the device.
 
 ## Which binary to load
 
-**Secret layout 3** (SPEC 3.4, `notes/ledger-poc/keccak-opt2.md`): `scripts/build-dist.sh` also
-builds both apps with eight secrets per PRF call, as `dist/leansphincs-poc-{test,device}-layout3.{apdu,elf}`;
-`scripts/load.sh test layout3` (or `device layout3`) installs one. Same app names as the layout-2
-builds (it replaces the installed one); another key for the same seed; `host/poc_bench.py` sees the
-layout in INFO, uses `vectors_layout3.json` and writes `results/poc-nanosp-layout3.json`.
-
-`scripts/build-dist.sh` builds two apps with different names and file names. Load by name, with
-`scripts/load.sh device` or `scripts/load.sh test`; it loads a file only if its hash is in `dist/SHA256SUMS` **and** in the list of approved builds `scripts/APPROVED-APDU-SHA256` (an allow-list: everything else is refused).
+`scripts/build-dist.sh` builds both modes in both secret layouts, all with the second version of
+the permutation. Load by mode, with `scripts/load.sh test` or `scripts/load.sh device`: that is
+layout 3, the default. It loads a file only if its hash is in `dist/SHA256SUMS` **and** in the list
+of approved builds `scripts/APPROVED-APDU-SHA256` (an allow-list: everything else is refused).
 
 | you want to | load | app name on the device | SHA-256 of the `.apdu` (the `.elf` next to it) |
 |---|---|---|---|
-| **run the measurements M0 to M5** (`host/poc_bench.py`) or the known-answer tests | `dist/leansphincs-poc-test.apdu` (`scripts/load.sh test`) | `leanSPHINCS TEST` | `aa81f85615997ce2a678bb83c4c349a04261e5791a0db910558c8157ee47d4ab` (`a418391c83bd85880055618966f18ddab0e7f452c270319ed936f0204ccf1d6e`) |
-| anything else: try the signer as it is meant to run | `dist/leansphincs-poc-device.apdu` (`scripts/load.sh device`) | `leanSPHINCS PoC` | `8892423cd5cbd3e2589300a541bfcc8f752407505e79655fde060efe1b1adef1` (`db54e5178f85d38c810b42003e190599bb1a7a281194fc78edf8ea7575221bd0`) |
-| the same two with secret layout 3 | `dist/leansphincs-poc-test-layout3.apdu` (`scripts/load.sh test layout3`) | `leanSPHINCS TEST` | `0b2440e2b13b9d5553502f2f4a720233060f9effd01bd6320a70b7f790622d1e` (`f515acd16acdf30122fbc1bac8262519c41d77b5039c0369d51ec4226096a8bd`) |
-| | `dist/leansphincs-poc-device-layout3.apdu` (`scripts/load.sh device layout3`) | `leanSPHINCS PoC` | `334d33ad3bda1a85bff40cb40c3eade79a2cfd96533b9bbece77fc5d494da4b4` (`1645c22587160f5ce2791050f10999935aa0d11ec4a65c91a7e07ceb3a5147f7`) |
+| **run the measurements M0 to M5** (`host/poc_bench.py`, `scripts/device-session.sh`) or the known-answer tests | `dist/leansphincs-poc-test-layout3.apdu` (`scripts/load.sh test`) | `leanSPHINCS TEST` | `87038fa052e20a833f72e29b5935279c967285f4c478f276ea9e57ba6822aead` (`42bfc3392fac602b75859ee5a3073338e6715cbadfb1e587a6096a1c0aaa8333`) |
+| anything else: try the signer as it is meant to run | `dist/leansphincs-poc-device-layout3.apdu` (`scripts/load.sh device`) | `leanSPHINCS PoC` | `22b089a5769211419c2ad256a980eb11728c12e2fc6b509ba0f52d47c1fb6bd3` (`45003ec99cfd003cb9c2a5c72ce39efb9207be8fc06726d6bb49a4580038542f`) |
+| (not approved: refused by `load.sh`) the same with secret layout 2 | `dist/leansphincs-poc-{test,device}-layout2.apdu` (`scripts/load.sh test layout2`) | the same | test `d39458df...`, device `7d2a850f...` (`dist/SHA256SUMS`) |
 
 The measurements need the **test build**: M3 preloads the state to 1,023 used leaves and M4 uses
 the vector seed, and only the test build lets the host do that. **The test build must never hold a
 key that matters**, and it cannot make one by itself: it refuses to generate a key from the
 device's random generator. The device-mode build is the Makefile's default; it accepts nothing
-from the host but messages. The hashes above are of the builds made here on 2026-11-11 at 19:07 (version 0.2.1: the safety rebuild with the
-changes the independent safety review required; built three times, identical) with the pinned builder image and SDK (the build was bit-reproducible in the reviewers' rebuild of the
-earlier revision; these two files have not been rebuilt on another machine). If your build gives
-other hashes, `dist/SHA256SUMS` is what `load.sh` checks; say so with your results.
+from the host but messages. `host/poc_bench.py` sees the layout in INFO, uses
+`vectors_layout3.json` and writes `results/poc-nanosp-layout3.json` (or what `--out` names); it
+talks only to app version 0.3.0. The hashes above are of the builds made here on 2026-11-12
+(version 0.3.0; `scripts/build-dist.sh` run four times, identical) with the pinned builder image
+and SDK. If your build gives other hashes, `dist/SHA256SUMS` is what `load.sh` checks, and
+`load.sh` will refuse it until it is in `scripts/APPROVED-APDU-SHA256`.
 
 ## Warnings
 
@@ -150,12 +147,14 @@ other hashes, `dist/SHA256SUMS` is what `load.sh` checks; say so with your resul
 |---|---|
 | `ledger-app/src/crypto/ls_*.{h,c}` | the scheme's core (hashes, WOTS+C, FORS, Merkle, verifier) |
 | `ledger-app/src/crypto/ls_dev.{h,c}` | the device signer, no SDK dependency: seed', kept set, surrogates, caches, key generation and signing in slices, state, leaf tags, fault checks, test mode |
-| `dist/` | the two built apps and `SHA256SUMS` (`scripts/build-dist.sh`) |
+| `dist/` | the built apps (test and device mode, layouts 3 and 2), `SHA256SUMS`, `BUILD-INFO.txt` (`scripts/build-dist.sh`) |
 | `ledger-app/src/main.c`, `bench_fast.c`, `bench_perm.c` | the app: APDUs, NVM, benchmarks (BENCH: plain computation only; a device-mode build has modes 0 to 17, the test build also 18 to 20 and 32) |
 | `SAFETY.md` | what was removed after the incident of 2026-11-11, what BENCH still contains, the withdrawn binaries' hashes |
 | `ledger-app/src/crypto/keccak*.{c,S}` | the base app's Keccak-f[1600] (hand-written Thumb-2) |
 | `host/leansphincs_ref.py`, `vectors/leansphincs-p99r/` | the Python reference and its known answers |
-| `host/poc_app.py`, `host/poc_bench.py`, `host/poc_bench_perm.py` | the host side of the APDUs; the device measurements M0 to M5; BENCH 32 by itself (the permutation, state on the stack or in a global) |
+| `host/poc_app.py`, `host/poc_bench.py`, `host/poc_bench_perm.py`, `host/session_summary.py` | the host side of the APDUs; the device measurements M0 to M5; BENCH 32 by itself (the permutation, state on the stack or in a global); the summary of a session |
+| `scripts/device-session.sh`, `DEVICE-SESSION.md` | a measurement session on the device, step by step, stopping at the first error |
+| `results/` | the device results (`results/README.md`: which build, what it showed) |
 | `tests/native/ls_dev_check.sh` | the library against the vectors on this machine (also under sanitizers and as Thumb-2 under qemu) |
 | `tests/emu/speculos_poc.sh`, `speculos_device.sh`, `speculos_bench.sh`, `speculos_perm.sh`, `run_app.py`, `run_app_perm.py` | the test build and the device-mode build under Speculos; the measurement script's logic under Speculos; instruction counts under Unicorn |
 | `tests/review/run.sh` | the two reviews' attacks as regression tests (each must be refused) |
@@ -165,8 +164,8 @@ other hashes, `dist/SHA256SUMS` is what `load.sh` checks; say so with your resul
 
 ```sh
 export https_proxy=http://127.0.0.1:18080 http_proxy=http://127.0.0.1:18080   # only where the network needs it
-scripts/build-dist.sh      # both apps -> dist/leansphincs-poc-{device,test}.{apdu,elf}, dist/SHA256SUMS,
-                           # dist/budget-{device,test}.txt (flash, NVM pages, globals, stack estimate)
+scripts/build-dist.sh      # the apps -> dist/leansphincs-poc-{test,device}-layout{3,2}.{apdu,elf}, dist/SHA256SUMS,
+                           # dist/budget-*.txt (flash, NVM pages, globals, stack estimate), dist/BUILD-INFO.txt
 ```
 
 That is the only build to run before loading. It works without Docker (user namespaces; the first
@@ -176,7 +175,7 @@ from `dist/` only, never from `ledger-app/build/`, which holds whatever was buil
 
 Other builds exist for the tests and are **not for loading**: `scripts/build-rootless.sh` builds
 one variant into `ledger-app/build/nanos2/bin/app.{elf,apdu}` according to the environment
-(`LS_TEST_MODE=1`, `LS_NEVER_REUSE=1`, `LS_DEV_LAYOUT=1`; default: device mode), and
+(`LS_TEST_MODE=1`, `LS_NEVER_REUSE=1`, `LS_DEV_LAYOUT=2` or `1`; default: device mode, layout 3), and
 `scripts/build.sh` does the same with Docker. If you run one of them, run `scripts/build-dist.sh`
 again before `scripts/load.sh` so that `dist/` and its hashes are what you load.
 
@@ -185,16 +184,17 @@ again before `scripts/load.sh` so that `dist/` and its hashes are what you load.
 In this order (the second line creates `env/venv` and `env/arch`, which later lines use):
 
 ```sh
-scripts/build-dist.sh            # the two apps
+scripts/build-dist.sh            # the apps
 scripts/emu-rootless.sh          # the Keccak assembly under Unicorn, then the native checks (creates env/venv)
 tests/native/ls_dev_check.sh     # library vs vectors: key, signatures, tags, state page, power cuts, faults; sanitizers; Thumb-2 under qemu (2 min)
 tests/review/run.sh              # the reviews' attacks: each must print PASS (refused)
-tests/emu/speculos_poc.sh        # the test build under Speculos vs vectors, over emulator restarts; zeroed state page; foreign key
+tests/emu/speculos_poc.sh        # the test build (layout 3; vectors_layout3.json) under Speculos vs vectors, over emulator restarts; zeroed state page; foreign key
 tests/emu/speculos_device.sh     # the device-mode build under Speculos, its signatures under the Rust and EVM verifiers
 tests/emu/speculos_bench.sh      # the logic of host/poc_bench.py under Speculos, incl. a kill during a slice (its times mean nothing)
-tests/emu/speculos_perm.sh       # BENCH 32 answers; every removed mode (33 to 63) is refused; the device-mode build has modes 0 to 17 only
+tests/emu/speculos_perm.sh       # BENCH 32 answers; every removed mode (33 to 63, v3's 33 to 35 included) is refused; the device-mode build has modes 0 to 17 only
 tests/emu/speculos_caps.sh       # the caps on one APDU: a BENCH count (every mode, both builds) or a step budget above the cap answers B008
 (cd tests/emu && ../../env/venv/bin/python run_app.py)   # the signer of the test build under Unicorn: instructions per permutation, a modelled rate
+tests/emu/device_session_rehearsal.sh   # scripts/device-session.sh end to end under Speculos (every question answered ok)
 ```
 
 ## Load on a Nano S Plus
@@ -205,19 +205,21 @@ Linux the user also needs access to the Ledger's USB HID interface (Ledger's ude
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r host/requirements.txt
-scripts/load.sh test      # for the measurements: dist/leansphincs-poc-test.apdu, opens "leanSPHINCS TEST"
-scripts/load.sh device    # otherwise:            dist/leansphincs-poc-device.apdu, opens "leanSPHINCS PoC"
+scripts/load.sh test      # for the measurements: dist/leansphincs-poc-test-layout3.apdu, opens "leanSPHINCS TEST"
+scripts/load.sh device    # otherwise:            dist/leansphincs-poc-device-layout3.apdu, opens "leanSPHINCS PoC"
 ```
 
 `load.sh` without an argument does nothing but say so: there is no default, so that the wrong
 build is never loaded by habit. It refuses any file whose SHA-256 is not both in `dist/SHA256SUMS`
-and in `scripts/APPROVED-APDU-SHA256`, prints the warning, asks whether the device holds only a
-throwaway recovery phrase (answer `yes`), and prints the SHA-256 of the file it sends; compare it
-with the table at the top. Follow the numbered procedure of `SAFETY.md` for the first load: which
+and in `scripts/APPROVED-APDU-SHA256` (and every known earlier build by hash), prints the warning,
+asks whether the device holds only a throwaway recovery phrase (**type the word `yes`** and press
+Enter; `ok` also works, in any case; anything else loads nothing, exit status 3), and prints the
+SHA-256 of the file it sends; compare it with the table at the top. Follow the numbered procedure of `SAFETY.md` for the first load: which
 commands in which order, what a normal run looks like, what to do at the first abnormal sign. Accept both prompts on the device (allow the unsafe manager, confirm the
 install). The app carries 221 KB of zeroed storage, so the install takes longer than a usual
 app's. The two apps have different names: both can be installed side by side, each with its own
-storage. `scripts/load.sh` has not been run with these apps (no device here). Remove them afterwards:
+storage. `scripts/load.sh` loaded the 0.2.2 builds on 2026-11-12 (`results/session-0.2.2/`); it has not been run with the
+0.3.0 files (no device here). Remove the apps afterwards:
 
 ```sh
 .venv/bin/python -m ledgerblue.deleteApp --targetId 0x33100004 --appName "leanSPHINCS TEST"
@@ -229,8 +231,11 @@ storage. `scripts/load.sh` has not been run with these apps (no device here). Re
 With the **test build** loaded and open (`scripts/load.sh test`; the script refuses the other one):
 
 ```sh
-.venv/bin/python host/poc_bench.py            # M0 M2 M4 M3 M5(before) M1 -> results/poc-nanosp.json
+.venv/bin/python host/poc_bench.py            # M0 M2 M4 M3 M5(before) M1 -> results/poc-nanosp-layout3.json
 ```
+
+or the scripted session, which loads, asks before each step and stops at the first error:
+`scripts/device-session.sh` (`DEVICE-SESSION.md`).
 
 What you have to do, in this order (first load: follow `SAFETY.md`'s procedure, which runs the
 measurements one by one, smallest first):
@@ -304,8 +309,9 @@ M1 is run last because a failed probe may leave the app or the link dead: reopen
 
 ## What has and has not been verified
 
-Verified here, by emulation and on this machine, never on a device (details and numbers:
-`notes/ledger-poc/fixes.md` and `firmware.md` in the campaign directory):
+Verified here, by emulation and on this machine (details and numbers: `notes/ledger-poc/fixes.md`,
+`firmware.md` and `fold-0.3.0.md` in the campaign directory); the device results are in `results/`
+(`results/README.md`):
 
 - The library reproduces the vector key (public key, kept table, the 163,808-byte cache, the
   permutation count of every phase, each of the 46 tree slices and the 5 re-check slices) and all
@@ -332,11 +338,13 @@ Verified here, by emulation and on this machine, never on a device (details and 
 
 Not verified:
 
-- **These builds on a device** (the earlier revision's device results are in `results/`): no time,
-  no NVM behaviour, no random generator, no power cut. Speculos
+- **These 0.3.0 files on a device.** The same source with v3 in it (0.2.2, layout 3, second
+  version) ran on 2026-11-12: key generation and 50 signatures (`results/session-0.2.2/v2-layout3.json`;
+  M0, M2 and M1 of that session ran on the v3a build of the same source); no power cut, and not
+  the device-mode build's random generator. Speculos
   replaces the OS: its NVM writes are host memory copies and cannot tear; a kill of the emulator
   falls between two NVM writes or inside the computation, never inside a page write.
-- The install on a device and `scripts/load.sh` with these apps.
+- The install of the 0.3.0 files on a device.
 - A power cut in the middle of one NVM page write. Every stored page that matters now carries a
   check (checkpoint: check word; state page: magic and check word; caches: re-check before the key
   is usable, root check at load; tags: any damage refuses), so a torn page is refused rather than

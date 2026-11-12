@@ -1,11 +1,12 @@
-"""Side-by-side summary of the 0.2.2 device session (DEVICE-SESSION.md, scripts/device-session.sh).
+"""Summary of a device session (DEVICE-SESSION.md, scripts/device-session.sh).
 
-    .venv/bin/python host/session_summary.py results/session-0.2.2/v3a-layout3.json [results/session-0.2.2/v2-layout3.json]
+    .venv/bin/python host/session_summary.py results/session-0.3.0/test-layout3.json [another result file]
 
-Reads the result files of host/poc_bench.py and prints: the permutation rows of M0 (the second
-version, v3a and v3b measured in the same app, side by side, with the model's expectations), the
-probe rows, M2, the key generation (M4), the signatures (M3: mean, p99, rate against Tom
-Wambsgans' 5,774 permutations/s) and M1. Prints only; writes nothing; talks to no device.
+Reads result files of host/poc_bench.py and prints: the permutation rows of M0 (BENCH 32), M2,
+the key generation (M4), the signatures (M3: mean, p99, rate against Tom Wambsgans' 5,774
+permutations/s and against the 2026-11-12 measurement of the same configuration) and M1. Older
+files (app 0.2.2, results/session-0.2.2/) print their v3 rows too. Prints only; writes nothing;
+talks to no device.
 """
 from __future__ import annotations
 
@@ -13,7 +14,8 @@ import json
 import sys
 
 TOM = 5774
-MODEL_US = {"v2_reference": (162.8, 163.2, 164.7), "v3a": (143.3, 155.5, 212.6), "v3b": (144.8, 144.8, 214.5)}
+# Layout 3 with the second version on the device, 2026-11-12 (app 0.2.2; results/session-0.2.2/v2-layout3.json).
+MEASURED_20261112 = {"keygen_s": 90.8, "rate_per_s": 5957, "sign_mean_s": 11.29, "perm_us": 162.5}
 
 
 def fmt(x, f="{:.2f}"):
@@ -28,13 +30,11 @@ def one(path: str) -> dict:
     m0 = r.get("M0", {})
     pv = m0.get("perm_variants", {})
     if pv:
-        print("  M0 permutations (us each; model H1 / H2 / H3 of notes/ledger-poc/keccak-v3.md):")
-        for k in ("v2_reference", "v3a", "v3b", "base_v1", "signer_stack", "signer_global_0_mod_32"):
-            row = pv.get(k, {})
-            us = row.get("us_each")
-            model = MODEL_US.get(k)
-            print(f"    {k:24s} {fmt(us):>8s}" + (f"   model {model[0]} / {model[1]} / {model[2]}" if model else "")
-                  + (f"   REFUSED {row['refused']}" if "refused" in row else ""))
+        print(f"  M0 permutations (us each; 2026-11-12: {MEASURED_20261112['perm_us']}):")
+        for k, row in pv.items():
+            if not isinstance(row, dict) or "mode" not in row:
+                continue
+            print(f"    {k:24s} {fmt(row.get('us_each')):>8s}" + (f"   REFUSED {row['refused']}" if "refused" in row else ""))
         ref = pv.get("v2_reference", {}).get("us_each")
         for k in ("v3a", "v3b"):
             us = pv.get(k, {}).get("us_each")
@@ -55,7 +55,9 @@ def one(path: str) -> dict:
         m3 = r["M3"]
         sec, rate = m3.get("seconds", {}), m3.get("rate_in_signing_per_second")
         print(f"  M3 {sec.get('n')} signatures: mean {fmt(sec.get('mean'))} s, p99 {fmt(sec.get('p99'))} s, max {fmt(sec.get('max'))} s; "
-              f"rate {fmt(rate, '{:,.0f}')}/s = {fmt(rate / TOM if rate else None, '{:.3f}')} x Tom's {TOM:,}/s")
+              f"rate {fmt(rate, '{:,.0f}')}/s = {fmt(rate / TOM if rate else None, '{:.3f}')} x Tom's {TOM:,}/s, "
+              f"{fmt(rate / MEASURED_20261112['rate_per_s'] if rate else None, '{:.3f}')} x the {MEASURED_20261112['rate_per_s']:,}/s "
+              f"of 2026-11-12")
         ex = m3.get("extrapolation", {}).get("seconds")
         if ex:
             print("     law of SPEC 5.2 at this rate: " + ", ".join(f"{k} {v:.2f} s" for k, v in ex.items()))
