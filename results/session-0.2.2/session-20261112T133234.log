@@ -1,0 +1,182 @@
+== Thu Nov 12 01:32:34 PM CET 2026 device session 0.2.2; log /home/niard/projects/leanSPHINCS/data/phase3/combined/tree/results/session-0.2.2/session-20261112T133234.log
+leansphincs-poc-device.apdu: OK
+leansphincs-poc-device.elf: OK
+leansphincs-poc-test.apdu: OK
+leansphincs-poc-test.elf: OK
+leansphincs-poc-device-layout3.apdu: OK
+leansphincs-poc-device-layout3.elf: OK
+leansphincs-poc-test-layout3.apdu: OK
+leansphincs-poc-test-layout3.elf: OK
+leansphincs-poc-device-layout3-v3a.apdu: OK
+leansphincs-poc-device-layout3-v3a.elf: OK
+leansphincs-poc-test-layout3-v3a.apdu: OK
+leansphincs-poc-test-layout3-v3a.elf: OK
+
+>>> Device: THROWAWAY recovery phrase only, plugged in directly (no hub), unlocked, auto-lock off, Ledger Live closed, no old 'leanSPHINCS TEST' / 'leanSPHINCS PoC' app installed?
+>>> Type ok to continue (anything else stops): == PART B: layout 3, the second version (dist/leansphincs-poc-test-layout3.apdu); it replaces the v3a TEST app
+================================================================================================
+ This is an UNSIGNED RESEARCH APP. ANY CRASH OF AN UNSIGNED APP MAY WIPE THE DEVICE.
+ On 2026-11-11 a test build of this app made this Nano S+ reset itself to factory state (seed
+ erased). The most plausible cause is the operating system's reaction to an app fault
+ ("protection mode" after crashes or unexpected resets); Ledger has not confirmed it. Execution
+ from RAM was the trigger of that fault, not the only thing that can cause one.
+ -> Use a device set up with a THROWAWAY recovery phrase for every run. Restore your real
+    phrase only afterwards, after deleting the app. A factory reset also erases passkeys, the
+    Passwords app's entries and other apps' settings.
+ -> Do not cut the power while the app works unless you chose the opt-in power-cut test.
+ -> At the first abnormal sign (USB error, reboot, Ledger logo, "Booting n%", unexpected PIN
+    prompt): STOP, send nothing more (SAFETY.md, "At the first abnormal sign").
+================================================================================================
+Does this device hold ONLY a throwaway recovery phrase? Type yes to load: loading /home/niard/projects/leanSPHINCS/data/phase3/combined/tree/dist/leansphincs-poc-test-layout3.apdu (b207386b5e34a17418ac85a923fd2776f82ed979bc65943ee187db2b95723899) as "leanSPHINCS TEST": an approved build (scripts/APPROVED-APDU-SHA256)
+device: target 0x33100004, firmware 1.6.1
+Broken certificate chain - loading from user key
+leanSPHINCS TEST is open
+
+>>> Does the device show 'leanSPHINCS TEST' open, nothing unusual?
+>>> Type ok to continue (anything else stops):   INFO {'version': '0.2.2', 'params_hex': '0100101801110a4002007f19010b0103', 'params': {'profile': 1, 'fts': 0, 'n': 16, 'h': 24, 'd': 1, 'k': 17, 'a': 10, 'v': 64, 'digit_bits': 2, 'T': 127, 'digest_bytes': 25, 'digest_layout': 1, 'kept_bits': 11, 'kept_layout': 1, 'secret_layout': 3}, 'key_status': 0, 'epoch': 0, 'state_count': 0, 'flags': 1, 'test_mode': True, 'never_reuse': False, 'state_ok': False, 'keygen_running': False, 'sign_running': False, 'sig_ready': False, 'other_mode_key': False, 'bad_header': False, 'keygen_next_rank': 0}
+  10 NOPs, the slowest 4.0 ms
+  BENCH 34: KECCAK_PERM 2 (2 second version, 3 v3a)
+  BENCH 0 P2 0, 100 permutations: 0.020 s
+  BENCH 32 P2 0, 100 permutations: 0.021 s
+  BENCH 33 P2 2, 100 permutations: 0.020 s
+  BENCH 33 P2 3, 100 permutations: 0.021 s
+  first contact normal
+
+>>> Next: M4, the key generation to its end, NO power cut.
+>>> Type ok to continue (anything else stops): == 13:36:19 host/poc_bench.py --only M4 --out /home/niard/projects/leanSPHINCS/data/phase3/combined/tree/results/session-0.2.2/v2-layout3.json
+leanSPHINCS TEST 0.2.2 over usb; KECCAK_PERM 2 (2 second version, 3 v3a, 4 v3b); round trip 4.00 ms; INFO {'version': '0.2.2', 'params_hex': '0100101801110a4002007f19010b0103', 'params': {'profile': 1, 'fts': 0, 'n': 16, 'h': 24, 'd': 1, 'k': 17, 'a': 10, 'v': 64, 'digit_bits': 2, 'T': 127, 'digest_bytes': 25, 'digest_layout': 1, 'kept_bits': 11, 'kept_layout': 1, 'secret_layout': 3}, 'key_status': 0, 'epoch': 0, 'state_count': 0, 'flags': 1, 'test_mode': True, 'never_reuse': False, 'state_ok': False, 'keygen_running': False, 'sign_running': False, 'sig_ready': False, 'other_mode_key': False, 'bad_header': False, 'keygen_next_rank': 0}
+== M4
+  M4 key generation to its end, slice by slice; NO power cut is asked for (opt-in: --power-cut)
+  M4 slice   2: next kept leaf   98,   1.95 s
+  M4 slice   3: next kept leaf  147,   1.96 s
+  M4 slice   4: next kept leaf  196,   1.95 s
+  M4 slice   5: next kept leaf  245,   1.93 s
+  M4 slice   6: next kept leaf  294,   1.95 s
+  M4 slice   7: next kept leaf  343,   1.95 s
+  M4 slice   8: next kept leaf  392,   1.94 s
+  M4 slice   9: next kept leaf  441,   1.95 s
+  M4 slice  10: next kept leaf  490,   1.94 s
+  M4 slice  11: next kept leaf  539,   1.95 s
+  M4 slice  12: next kept leaf  588,   1.93 s
+  M4 slice  13: next kept leaf  637,   1.95 s
+  M4 slice  14: next kept leaf  686,   1.96 s
+  M4 slice  15: next kept leaf  735,   1.94 s
+  M4 slice  16: next kept leaf  784,   1.95 s
+  M4 slice  17: next kept leaf  833,   1.94 s
+  M4 slice  18: next kept leaf  882,   1.95 s
+  M4 slice  19: next kept leaf  931,   1.95 s
+  M4 slice  20: next kept leaf  980,   1.93 s
+  M4 slice  21: next kept leaf 1029,   1.96 s
+  M4 slice  22: next kept leaf 1078,   1.95 s
+  M4 slice  23: next kept leaf 1127,   1.96 s
+  M4 slice  24: next kept leaf 1176,   1.96 s
+  M4 slice  25: next kept leaf 1225,   1.95 s
+  M4 slice  26: next kept leaf 1274,   1.96 s
+  M4 slice  27: next kept leaf 1323,   1.94 s
+  M4 slice  28: next kept leaf 1372,   1.95 s
+  M4 slice  29: next kept leaf 1422,   1.99 s
+  M4 slice  30: next kept leaf 1471,   1.94 s
+  M4 slice  31: next kept leaf 1520,   1.95 s
+  M4 slice  32: next kept leaf 1569,   1.95 s
+  M4 slice  33: next kept leaf 1618,   1.95 s
+  M4 slice  34: next kept leaf 1667,   1.95 s
+  M4 slice  35: next kept leaf 1716,   1.96 s
+  M4 slice  36: next kept leaf 1765,   1.95 s
+  M4 slice  37: next kept leaf 1814,   1.96 s
+  M4 slice  38: next kept leaf 1863,   1.95 s
+  M4 slice  39: next kept leaf 1912,   1.94 s
+  M4 slice  40: next kept leaf 1961,   1.95 s
+  M4 slice  41: next kept leaf 2010,   1.95 s
+  M4 slice  42: next kept leaf 2048,   1.53 s
+  M4 slice  43: next kept leaf 2048,   2.00 s
+  M4 slice  44: next kept leaf 2048,   2.01 s
+  M4 slice  45: next kept leaf 2048,   2.01 s
+  M4 slice  46: next kept leaf 2048,   2.01 s
+  M4 slice  47: next kept leaf 2048,   0.89 s
+  M4 47 slices answered, next kept leaf 2048
+  M4 key generation: 47 answered APDUs, 528,874 permutations, 90.8 s, public key = the vector's; power cut: none: the key generation ran to its end; resumed at the checkpoint: no cut
+wrote /home/niard/projects/leanSPHINCS/data/phase3/combined/tree/results/session-0.2.2/v2-layout3.json
+  CHECK M4: 47 APDUs, the vector's public key, no cut
+
+>>> M4 ended with the vector's public key? Next: M3, 50 signatures.
+>>> Type ok to continue (anything else stops): == 13:47:56 host/poc_bench.py --only M3 --out /home/niard/projects/leanSPHINCS/data/phase3/combined/tree/results/session-0.2.2/v2-layout3.json
+leanSPHINCS TEST 0.2.2 over usb; KECCAK_PERM 2 (2 second version, 3 v3a, 4 v3b); round trip 4.00 ms; INFO {'version': '0.2.2', 'params_hex': '0100101801110a4002007f19010b0103', 'params': {'profile': 1, 'fts': 0, 'n': 16, 'h': 24, 'd': 1, 'k': 17, 'a': 10, 'v': 64, 'digit_bits': 2, 'T': 127, 'digest_bytes': 25, 'digest_layout': 1, 'kept_bits': 11, 'kept_layout': 1, 'secret_layout': 3}, 'key_status': 2, 'epoch': 0, 'state_count': 0, 'flags': 5, 'test_mode': True, 'never_reuse': False, 'state_ok': True, 'keygen_running': False, 'sign_running': False, 'sig_ready': False, 'other_mode_key': False, 'bad_header': False, 'keygen_next_rank': 0}
+== M3
+  M3 the reference generates the same key (a few seconds) ...
+  M3   1/50:  19.55 s, 116,611 permutations, 12 APDUs, verified = reference
+  M3   2/50:   8.81 s, 52,402 permutations, 6 APDUs, verified = reference
+  M3   3/50:  16.36 s, 97,952 permutations, 10 APDUs, verified = reference
+  M3   4/50:  20.74 s, 124,228 permutations, 13 APDUs, verified = reference
+  M3   5/50:  11.50 s, 68,477 permutations, 8 APDUs, verified = reference
+  M3   6/50:  15.77 s, 93,967 permutations, 10 APDUs, verified = reference
+  M3   7/50:   7.69 s, 45,650 permutations, 6 APDUs, verified = reference
+  M3   8/50:   7.46 s, 44,273 permutations, 6 APDUs, verified = reference
+  M3   9/50:   9.36 s, 55,576 permutations, 7 APDUs, verified = reference
+  M3  10/50:   7.62 s, 45,180 permutations, 6 APDUs, verified = reference
+  M3  11/50:  10.38 s, 61,878 permutations, 7 APDUs, verified = reference
+  M3  12/50:   9.72 s, 57,784 permutations, 7 APDUs, verified = reference
+  M3  13/50:   9.72 s, 57,705 permutations, 7 APDUs, verified = reference
+  M3  14/50:  10.65 s, 63,472 permutations, 7 APDUs, verified = reference
+  M3  15/50:   7.47 s, 44,364 permutations, 6 APDUs, verified = reference
+  M3  16/50:   7.70 s, 45,734 permutations, 6 APDUs, verified = reference
+  M3  17/50:   7.39 s, 43,818 permutations, 5 APDUs, verified = reference
+  M3  18/50:  15.15 s, 90,608 permutations, 10 APDUs, verified = reference
+  M3  19/50:  21.26 s, 126,712 permutations, 13 APDUs, verified = reference
+  M3  20/50:  13.08 s, 78,170 permutations, 8 APDUs, verified = reference
+  M3  21/50:   8.26 s, 49,068 permutations, 6 APDUs, verified = reference
+  M3  22/50:  10.24 s, 60,833 permutations, 7 APDUs, verified = reference
+  M3  23/50:  13.19 s, 78,588 permutations, 8 APDUs, verified = reference
+  M3  24/50:  10.06 s, 59,965 permutations, 7 APDUs, verified = reference
+  M3  25/50:   7.98 s, 47,355 permutations, 6 APDUs, verified = reference
+  M3  26/50:   9.69 s, 57,590 permutations, 7 APDUs, verified = reference
+  M3  27/50:   7.02 s, 41,609 permutations, 5 APDUs, verified = reference
+  M3  28/50:   8.40 s, 49,821 permutations, 6 APDUs, verified = reference
+  M3  29/50:  12.93 s, 77,064 permutations, 8 APDUs, verified = reference
+  M3  30/50:  14.13 s, 84,609 permutations, 9 APDUs, verified = reference
+  M3  31/50:   8.06 s, 47,913 permutations, 6 APDUs, verified = reference
+  M3  32/50:   6.59 s, 39,041 permutations, 5 APDUs, verified = reference
+  M3  33/50:  12.23 s, 72,858 permutations, 8 APDUs, verified = reference
+  M3  34/50:  11.52 s, 68,543 permutations, 8 APDUs, verified = reference
+  M3  35/50:   9.29 s, 55,222 permutations, 7 APDUs, verified = reference
+  M3  36/50:  11.94 s, 71,340 permutations, 8 APDUs, verified = reference
+  M3  37/50:  16.29 s, 97,162 permutations, 10 APDUs, verified = reference
+  M3  38/50:   6.88 s, 40,736 permutations, 5 APDUs, verified = reference
+  M3  39/50:  11.85 s, 70,680 permutations, 8 APDUs, verified = reference
+  M3  40/50:   9.67 s, 57,477 permutations, 7 APDUs, verified = reference
+  M3  41/50:   8.25 s, 48,926 permutations, 6 APDUs, verified = reference
+  M3  42/50:   7.92 s, 47,054 permutations, 6 APDUs, verified = reference
+  M3  43/50:   7.27 s, 43,092 permutations, 5 APDUs, verified = reference
+  M3  44/50:  14.16 s, 84,358 permutations, 9 APDUs, verified = reference
+  M3  45/50:  12.26 s, 73,039 permutations, 8 APDUs, verified = reference
+  M3  46/50:  18.26 s, 109,085 permutations, 11 APDUs, verified = reference
+  M3  47/50:  22.28 s, 132,977 permutations, 13 APDUs, verified = reference
+  M3  48/50:   7.58 s, 44,978 permutations, 6 APDUs, verified = reference
+  M3  49/50:  10.93 s, 65,171 permutations, 7 APDUs, verified = reference
+  M3  50/50:  12.05 s, 71,964 permutations, 8 APDUs, verified = reference
+  M3 50 signatures at s = 1,023: mean 11.29 s, p50 10.06, p95 20.74, p99 22.28, max 22.28; over 32 s: 0, over 35 s: 0; rate in signing 5,957/s
+wrote /home/niard/projects/leanSPHINCS/data/phase3/combined/tree/results/session-0.2.2/v2-layout3.json
+  CHECK M3: 50 signatures, each verified
+== summary
+== /home/niard/projects/leanSPHINCS/data/phase3/combined/tree/results/session-0.2.2/v3a-layout3.json: app 0.2.2 KECCAK_PERM 3 layout 3, 2026-11-12T12:58:36, measured=True
+  M0 permutations (us each; model H1 / H2 / H3 of notes/ledger-poc/keccak-v3.md):
+    v2_reference               162.53   model 162.8 / 163.2 / 164.7
+    v3a                        167.04   model 143.3 / 155.5 / 212.6
+    v3b                        159.54   model 144.8 / 144.8 / 214.5
+    base_v1                    163.03
+    signer_stack               167.01
+    signer_global_0_mod_32     160.03
+    v3a / v2_reference = 1.0277  (+2.8 %)
+    v3b / v2_reference = 0.9816  (-1.8 %)
+  M0 probes (cycles an instruction over eor_plain - 1; 0 = free):
+    eor_plain +0.000, eor_ror_d1 +0.982, eor_ror_d2 -0.000, eor_ror_d3 -0.007, bic_ror_d1 +0.982, bic_ror_d2 -0.000, bic_ror_d3 -0.000, eor_lsl_d1 +0.889, ldr_eor_ror_d1 +0.491, ldr_eor_d1 +0.484, ldr_eor_ror_d2 -0.007, ldr_eor_d2 -0.007, ldr_eor_ror_d3 -0.007, chi_a +0.498, chi_b +0.491
+  M2 write_1_bytes 2.55 ms, write_512_bytes 2.60 ms, write_16384_bytes 75.00 ms
+  M4 key generation: 47 APDUs, 528874 permutations, 93.5 s, public key = vector: True, power cut: none: the key generation ran to its end
+  M3 50 signatures: mean 11.61 s, p99 22.89 s, max 22.89 s; rate 5,795/s = 1.004 x Tom's 5,774/s
+     law of SPEC 5.2 at this rate: mean 10.97 s, p50 10.19 s, p95 17.35 s, p99 21.98 s, p99.9 28.52 s
+  M1 longest answered APDU 31.9 s; app cap 183673 permutations; first failure at None
+== /home/niard/projects/leanSPHINCS/data/phase3/combined/tree/results/session-0.2.2/v2-layout3.json: app 0.2.2 KECCAK_PERM 2 layout 3, 2026-11-12T13:47:56, measured=True
+  M4 key generation: 47 APDUs, 528874 permutations, 90.8 s, public key = vector: True, power cut: none: the key generation ran to its end
+  M3 50 signatures: mean 11.29 s, p99 22.28 s, max 22.28 s; rate 5,957/s = 1.032 x Tom's 5,774/s
+     law of SPEC 5.2 at this rate: mean 10.67 s, p50 9.91 s, p95 16.88 s, p99 21.39 s, p99.9 27.75 s
+== signing rate, first file over second: 0.9728 (-2.7 %)
+== done Thu Nov 12 01:57:51 PM CET 2026. Afterwards: delete the app (DEVICE-SESSION.md, step 14), then restore the real phrase.

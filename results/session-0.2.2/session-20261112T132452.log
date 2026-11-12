@@ -1,0 +1,37 @@
+== Thu Nov 12 01:24:52 PM CET 2026 device session 0.2.2; log /home/niard/projects/leanSPHINCS/data/phase3/combined/tree/results/session-0.2.2/session-20261112T132452.log
+leansphincs-poc-device.apdu: OK
+leansphincs-poc-device.elf: OK
+leansphincs-poc-test.apdu: OK
+leansphincs-poc-test.elf: OK
+leansphincs-poc-device-layout3.apdu: OK
+leansphincs-poc-device-layout3.elf: OK
+leansphincs-poc-test-layout3.apdu: OK
+leansphincs-poc-test-layout3.elf: OK
+leansphincs-poc-device-layout3-v3a.apdu: OK
+leansphincs-poc-device-layout3-v3a.elf: OK
+leansphincs-poc-test-layout3-v3a.apdu: OK
+leansphincs-poc-test-layout3-v3a.elf: OK
+
+>>> Device: THROWAWAY recovery phrase only, plugged in directly (no hub), unlocked, auto-lock off, Ledger Live closed, no old 'leanSPHINCS TEST' / 'leanSPHINCS PoC' app installed?
+>>> Type ok to continue (anything else stops): == PART B: layout 3, the second version (dist/leansphincs-poc-test-layout3.apdu); it replaces the v3a TEST app
+================================================================================================
+ This is an UNSIGNED RESEARCH APP. ANY CRASH OF AN UNSIGNED APP MAY WIPE THE DEVICE.
+ On 2026-11-11 a test build of this app made this Nano S+ reset itself to factory state (seed
+ erased). The most plausible cause is the operating system's reaction to an app fault
+ ("protection mode" after crashes or unexpected resets); Ledger has not confirmed it. Execution
+ from RAM was the trigger of that fault, not the only thing that can cause one.
+ -> Use a device set up with a THROWAWAY recovery phrase for every run. Restore your real
+    phrase only afterwards, after deleting the app. A factory reset also erases passkeys, the
+    Passwords app's entries and other apps' settings.
+ -> Do not cut the power while the app works unless you chose the opt-in power-cut test.
+ -> At the first abnormal sign (USB error, reboot, Ledger logo, "Booting n%", unexpected PIN
+    prompt): STOP, send nothing more (SAFETY.md, "At the first abnormal sign").
+================================================================================================
+Does this device hold ONLY a throwaway recovery phrase? Type yes to load: not loaded.
+
+################################################################################################
+STOP at part B: scripts/load.sh test layout3: scripts/load.sh refused or failed
+do not retry; unplug, check the device screen, and report
+Nothing more was sent to the device and nothing more will be loaded. Do not rerun this script.
+DEVICE-SESSION.md, 'At the first abnormal sign'. Log: /home/niard/projects/leanSPHINCS/data/phase3/combined/tree/results/session-0.2.2/session-20261112T132452.log
+################################################################################################
