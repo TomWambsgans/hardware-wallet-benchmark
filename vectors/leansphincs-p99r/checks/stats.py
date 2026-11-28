@@ -1,6 +1,8 @@
 """Path-rebuild cost over every kept leaf, cache occupancy, slice plan: python3 -I checks/stats.py"""
 import sys, json, math
-sys.path.insert(0, "/projects/leanSPHINCS/ledger-poc/host")
+import os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "..", "..", "..", "host"))
 import leansphincs_ref as L
 key, info = L.make_key(L.VEC_SEED, L.VEC_EPOCH)
 costs = []

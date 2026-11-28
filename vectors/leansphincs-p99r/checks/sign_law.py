@@ -1,7 +1,9 @@
 """Signing permutations law of SPEC.md section 5 (modelled from the exact component laws):
 python3 checks/sign_law.py  (numpy). fixed = PRF_msg + FORS + WOTS secrets + chains + path mean + checks."""
 import numpy as np, json, sys
-sys.path.insert(0, "/projects/leanSPHINCS/ledger-poc/host")
+import os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "..", "..", "..", "host"))
 import leansphincs_ref as L
 alpha = float(L.wots_alpha())
 stats = json.load(open("checks/stats.json"))

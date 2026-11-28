@@ -2,7 +2,9 @@
 vec_rnd(10000 + i) accepts a used leaf (the acceptance coin's accept branch), for a reuse vector.
 python3 -I checks/find_reuse.py  -> prints i"""
 import sys, multiprocessing as mp
-sys.path.insert(0, "/projects/leanSPHINCS/ledger-poc/host")
+import os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "..", "..", "..", "host"))
 import leansphincs_ref as L
 KEY, _ = L.make_key(L.VEC_SEED, L.VEC_EPOCH)
 STATE = L.preload(1023)

@@ -2,7 +2,8 @@
 "" = the default key's 8 signatures; "-q" = the layout-1 key: its vector signature plus 3 more (messages 1..3,
 test randomness vec_rnd(100 + i), state 0), so that the base suite's "another message" test has distinct messages."""
 import sys, json, os
-sys.path.insert(0, "/projects/leanSPHINCS/ledger-poc/host")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "..", "..", "..", "host"))
 import leansphincs_ref as L
 here = os.path.dirname(os.path.abspath(__file__))
 d = json.load(open(os.path.join(here, "..", "vectors.json")))
