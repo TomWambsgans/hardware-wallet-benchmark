@@ -43,9 +43,11 @@ In short:
 
 `results/trezor-safe3.json` (bootloader 2.1.16, prodtest 0.3.10 at trezor-firmware 3227ea8):
 
-| | BLAKE2s | SHA-256 |
-|---|---|---|
-| hashes/s during signing | **80.3K/s** | **56.5K/s** |
+| | BLAKE2s | SHA-256 | Keccak-256 |
+|---|---|---|---|
+| cycles per compression (permutation) | 1,865 | 2,691 | 10,469 |
+| hashes/s in a loop | 85.8K/s | 59.5K/s | 15.3K/s |
+| hashes/s during signing | **80.7K/s** | **56.2K/s** | **14.4K/s** |
 
 ## Notes
 
