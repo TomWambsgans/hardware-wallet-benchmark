@@ -1,4 +1,4 @@
-"""Python reference of leanVM's SPHINCS+ variant (WOTS+C, FORS+C), with three hashes.
+"""Python reference of leanVM's SPHINCS+ variant (WOTS+C, FORS+C), with four hashes.
 
 A straight port of leanVM `crates/sphincs` (spec: leanVM `doc/sphincs/main.tex`):
 n = 16, w = 3, v = 42, T = 191, d = 3 layers of heights (12, 7, 7) numbered from the top,
@@ -12,15 +12,22 @@ Th(P, tw, M) = H(tw || P || M)[:16] (the message digest keeps 22 bytes), with H
                  by its tweak type, so one compression per call of at most 64 bytes, like
                  BLAKE2s; or
   - "keccak256": Keccak-256 as in Ethereum (original Keccak padding, not SHA3-256): one
-                 Keccak-f[1600] permutation per 136 bytes.
+                 Keccak-f[1600] permutation per 136 bytes; or
+  - "sha256-padded": standard SHA-256 (FIPS 180-4, with its length padding), what hash
+                 hardware and the EVM's SHA-256 precompile compute. A call of L bytes is
+                 ceil((L + 9) / 64) compressions: 48-byte chain steps stay one, 64-byte
+                 tree nodes and PRFs take two. Its signatures differ from "sha256"'s.
 
     python host/sphincs_ref.py                                # check against vectors/ (seconds)
     python host/sphincs_ref.py --make-vectors sha256          # regenerate vectors/sha256.json (minutes)
     python host/sphincs_ref.py --make-vectors keccak256       # regenerate vectors/keccak256.json
+    python host/sphincs_ref.py --make-vectors sha256-padded   # regenerate vectors/sha256-padded.json
+    python host/sphincs_ref.py --accounting sha256-padded     # hash calls and compressions per operation
 """
 
 from __future__ import annotations
 
+import collections
 import hashlib
 import json
 import pathlib
@@ -88,6 +95,7 @@ HASHES = {
     "blake2s": lambda data: hashlib.blake2s(data).digest(),
     "sha256": sha256_raw,
     "keccak256": lambda data: keccak.new(digest_bits=256, data=data).digest(),
+    "sha256-padded": lambda data: hashlib.sha256(data).digest(),
 }
 
 
@@ -314,6 +322,7 @@ def load_vectors(hash_name: str) -> list[dict]:
 SCHEME_NAMES = {
     "sha256": "raw SHA-256 compression",
     "keccak256": "Keccak-256 (Ethereum's)",
+    "sha256-padded": "SHA-256 (FIPS 180-4, with length padding)",
 }
 
 
@@ -333,7 +342,87 @@ def make_vectors(hash_name: str):
     (VECTORS / f"{hash_name}.json").write_text(json.dumps(doc, indent=2) + "\n")
 
 
+# --- Accounting -----------------------------------------------------------------
+#
+# What an operation costs, from the lengths of its hash inputs (every input starts with its
+# tweak, so byte 1 is the tweak type). Units:
+#   - th_calls:      calls of H (every Th, the randomizer and the message digest);
+#   - compressions:  the "compressions" of results/*.json and of sphincs.art's cost model, the
+#                    device's counter: ceil(L / 64) for BLAKE2s and SHA-256 under the bare
+#                    construction, floor(L / 136) + 1 Keccak-f[1600] permutations for Keccak-256;
+#   - padded_blocks: SHA-256 compressions with FIPS 180-4 padding, ceil((L + 9) / 64): what
+#                    "sha256-padded" really costs.
+
+TWEAK_NAMES = {PRF: "PRF", CHAIN: "CHAIN", LEAF: "LEAF", NODE: "NODE", ENC: "ENC", PARAMETER: "PARAMETER",
+               RANDOMIZER: "RANDOMIZER", FTS_PRF: "FTS_PRF", FTS_LEAF: "FTS_LEAF", FTS_NODE: "FTS_NODE",
+               FTS_ROOTS: "FTS_ROOTS", MSG: "MSG"}
+
+
+def bare_compressions(hash_name: str, length: int) -> int:
+    if hash_name == "keccak256":
+        return length // 136 + 1
+    return max(1, -(-length // 64))
+
+
+def padded_blocks(length: int) -> int:
+    return (length + 9 + 63) // 64
+
+
+class Accounting:
+    """Wraps a Sphincs's H and counts its calls by (tweak type, input length)."""
+
+    def __init__(self, s: Sphincs):
+        self.hash_name, self.calls, inner = s.hash_name, collections.Counter(), s.H
+
+        def counted(data: bytes) -> bytes:
+            self.calls[(data[1], len(data))] += 1
+            return inner(data)
+
+        s.H = counted
+
+    def take(self) -> dict:
+        """Totals since the last take, then reset."""
+        calls, self.calls = self.calls, collections.Counter()
+        return {"th_calls": sum(calls.values()),
+                "compressions": sum(n * bare_compressions(self.hash_name, ln) for (_, ln), n in calls.items()),
+                "padded_blocks": sum(n * padded_blocks(ln) for (_, ln), n in calls.items()),
+                "by_type": {f"{TWEAK_NAMES[t]} {ln} B": n for (t, ln), n in sorted(calls.items())}}
+
+
+def account(hash_name: str, seed: bytes, messages: list[bytes]) -> dict:
+    """Keygen on seed, then each message signed: the accounting of each operation."""
+    s = Sphincs(hash_name)
+    acc = Accounting(s)
+    pp, root, cache = s.keygen(seed)
+    out = {"keygen": acc.take(), "signatures": []}
+    for m in messages:
+        s.sign(pp, root, seed, cache, m)
+        out["signatures"].append(acc.take())
+    return out
+
+
+def print_accounting(hash_name: str):
+    """The tables of --accounting, on the key and messages of vectors/<hash_name>.json."""
+    vectors = load_vectors(hash_name)
+    seed = vectors[0]["seed"]
+    a = account(hash_name, seed, [v["message"] for v in vectors if v["seed"] == seed])
+    lengths = sorted({(k.split()[0], int(k.split()[1])) for op in [a["keygen"], *a["signatures"]] for k in op["by_type"]},
+                     key=lambda x: x[1])
+    print(f"{'tweak type':12s} {'input':>7s} {'bare':>5s} {'padded':>7s}")
+    for name, ln in lengths:
+        print(f"{name:12s} {ln:5d} B {bare_compressions(hash_name, ln):5d} {padded_blocks(ln):7d}")
+    print(f"\n{hash_name}: {'operation':10s} {'H calls':>9s} {'compressions':>13s} {'padded blocks':>14s} {'ratio':>6s}")
+    for name, op in [("keygen", a["keygen"])] + [(f"sign #{i}", op) for i, op in enumerate(a["signatures"])]:
+        print(f"{'':{len(hash_name) + 2}s}{name:10s} {op['th_calls']:9,d} {op['compressions']:13,d} "
+              f"{op['padded_blocks']:14,d} {op['padded_blocks'] / op['compressions']:6.3f}")
+        for k, n in op["by_type"].items():
+            print(f"{'':{len(hash_name) + 4}s}  {k:20s} {n:9,d}")
+
+
 if __name__ == "__main__":
+    if "--accounting" in sys.argv:
+        print_accounting(sys.argv[sys.argv.index("--accounting") + 1])
+        sys.exit()
     if "--make-vectors" in sys.argv:
         name = sys.argv[sys.argv.index("--make-vectors") + 1]
         make_vectors(name)
@@ -365,3 +454,9 @@ if __name__ == "__main__":
     for v in load_vectors("keccak256"):
         assert s.verify(v["public_param"], v["root"], v["message"], v["signature"])
     print("keccak256: Ethereum's keccak256(\"\"); vectors/keccak256.json signatures verify")
+    # SHA-256 with padding: FIPS 180-2's "abc", then verification of the stored vectors.
+    assert HASHES["sha256-padded"](b"abc").hex() == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    s = Sphincs("sha256-padded")
+    for v in load_vectors("sha256-padded"):
+        assert s.verify(v["public_param"], v["root"], v["message"], v["signature"])
+    print("sha256-padded: FIPS 180-2's SHA-256(\"abc\"); vectors/sha256-padded.json signatures verify")

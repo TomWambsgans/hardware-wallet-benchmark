@@ -24,3 +24,4 @@ leanvm-pow/ledger/app/build/
 leanvm-pow/ledger/app/bin/
 leanvm-pow/ledger/app/debug/
 leanvm-pow/ledger/app/glyphs/
+tests/native/spx_native_ext

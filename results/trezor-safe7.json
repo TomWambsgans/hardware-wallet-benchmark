@@ -1,0 +1,237 @@
+{
+  "date": "2026-12-08T17:32:43",
+  "device": "Trezor Safe 7 (T3W1)",
+  "firmware": "prodtest + SPHINCS+ commands (trezor/build.sh)",
+  "cpu_hz": 160000000,
+  "repo_commit": "6b92def",
+  "hashes": {
+    "blake2s": {
+      "measured_hz": 159375157.87289545,
+      "compression_cycles": 2493.7283492063493,
+      "compression_us": 15.585802182539684,
+      "keygen_s": 23.15560379375,
+      "keygen_compressions": 1425408,
+      "signatures": [
+        {
+          "message": "vector",
+          "s": 3.16349609375,
+          "compressions": 189076
+        },
+        {
+          "message": "vector",
+          "s": 3.06465624375,
+          "compressions": 183843
+        },
+        {
+          "message": "d8fa6fc6c94b3d9c5eac05205b7201f29c4d04bc6a84367dca262c443d0ca417",
+          "s": 3.29830059375,
+          "compressions": 198974
+        },
+        {
+          "message": "1b9ea1e75142c928f4c10d2fcb96de88c3789bcf053cf8b52164c985549436cd",
+          "s": 2.70859920625,
+          "compressions": 162911
+        },
+        {
+          "message": "0955d27dd3d4574a47c4d9b5f239d68c35bab479b28a6b0709b9a5b22b802236",
+          "s": 3.39074218125,
+          "compressions": 201815
+        }
+      ],
+      "sign_s_mean": 3.12515886375,
+      "sign_s_min": 2.70859920625,
+      "sign_s_max": 3.39074218125
+    },
+    "sha256": {
+      "construction": "bare-compression",
+      "measured_hz": 159531103.17223457,
+      "compression_cycles": 3115.233156862745,
+      "compression_us": 19.470207230392155,
+      "keygen_s": 28.8335959375,
+      "keygen_compressions": 1425408,
+      "signatures": [
+        {
+          "message": "vector",
+          "s": 4.872894175,
+          "compressions": 236371
+        },
+        {
+          "message": "vector",
+          "s": 4.4823471625,
+          "compressions": 218255
+        },
+        {
+          "message": "2ddab694fa214ee7c63e447bcd01948b9a4e259a0a1e80127c57580404090c8d",
+          "s": 3.98265443125,
+          "compressions": 192619
+        },
+        {
+          "message": "56047106be28b86596c354792a9580a04ee608bb211382b35fb8c564724e7287",
+          "s": 4.397978725,
+          "compressions": 213491
+        },
+        {
+          "message": "d5f5f67e6da3555e3c5d5cc5f84ebf5865d66e08356513c663eeb28a407b3d55",
+          "s": 3.79346105625,
+          "compressions": 184063
+        }
+      ],
+      "sign_s_mean": 4.305867109999999,
+      "sign_s_min": 3.79346105625,
+      "sign_s_max": 4.872894175
+    },
+    "keccak256": {
+      "measured_hz": 159884421.18234774,
+      "compression_cycles": 14523.67742,
+      "compression_us": 90.77298387500001,
+      "keygen_s": 132.22702414375,
+      "keygen_compressions": 1404928,
+      "signatures": [
+        {
+          "message": "vector",
+          "s": 20.25654084375,
+          "compressions": 211822
+        },
+        {
+          "message": "vector",
+          "s": 22.0136779875,
+          "compressions": 230051
+        },
+        {
+          "message": "f9677c68d6be985d7e805c23014ee84f0e783cc2a8406d780ee74c07ebbd02d7",
+          "s": 17.77075606875,
+          "compressions": 186180
+        },
+        {
+          "message": "6bdfc4000393df39a8be85c80246a84ea886ccbe08d5de977cd0955009799524",
+          "s": 17.81428439375,
+          "compressions": 186709
+        },
+        {
+          "message": "511c21a3d6972386c041e2e6a53dfa4b37b1b9be236110d86299bc61e4603469",
+          "s": 24.5741576,
+          "compressions": 256796
+        }
+      ],
+      "sign_s_mean": 20.48588337875,
+      "sign_s_min": 17.77075606875,
+      "sign_s_max": 24.5741576
+    },
+    "sha256-padded": {
+      "construction": "fips180-4-padded",
+      "measured_hz": 159557211.28505492,
+      "compression_cycles": 4022.43744,
+      "compression_us": 25.140234,
+      "compression_bench": "one-block SHA-256 (a 48-byte Th, padding included), not a bare compression",
+      "th_cycles": {
+        "chain_step_48B": 4004.7,
+        "tree_node_64B": 7111.9,
+        "loop_overhead": 9.8,
+        "calls": 10000,
+        "method": "DWT CYCCNT, loop overhead subtracted"
+      },
+      "keygen_s": 39.7303758875,
+      "keygen_compressions": 1425408,
+      "keygen_th_calls": 1384448,
+      "keygen_padded_blocks": 1605632,
+      "signatures": [
+        {
+          "message": "vector",
+          "s": 6.61149225,
+          "compressions": 224840,
+          "th_calls": 219523,
+          "padded_blocks": 267765
+        },
+        {
+          "message": "vector",
+          "s": 5.8352981125,
+          "compressions": 194947,
+          "th_calls": 184036,
+          "padded_blocks": 237872
+        },
+        {
+          "message": "fb7fbb2bcace5b0dbf703126c493a51452e613a37042c5462cfb2c604d6292b0",
+          "s": 5.255351125,
+          "compressions": 171624,
+          "th_calls": 167343,
+          "padded_blocks": 214549
+        },
+        {
+          "message": "becaf9f1ff1ca83c0480cc42d57bfac312edf43d586eebcac470e649bb3726a5",
+          "s": 5.33787249375,
+          "compressions": 174721,
+          "th_calls": 171204,
+          "padded_blocks": 217646
+        },
+        {
+          "message": "22db56407bf7963d97d57584883912c8a8efd54850bf9e40fbb27cef7706f303",
+          "s": 6.08646580625,
+          "compressions": 204073,
+          "th_calls": 200850,
+          "padded_blocks": 246998
+        }
+      ],
+      "sign_s_mean": 5.8252959575,
+      "sign_s_min": 5.255351125,
+      "sign_s_max": 6.61149225
+    },
+    "sha256-padded-hw": {
+      "construction": "fips180-4-padded",
+      "measured_hz": 156456275.98044816,
+      "compression_cycles": 512.9873238095238,
+      "compression_us": 3.2061707738095238,
+      "compression_bench": "one-block SHA-256 (a 48-byte Th, padding included), not a bare compression",
+      "th_cycles": {
+        "chain_step_48B": 497.3,
+        "tree_node_64B": 602.4,
+        "loop_overhead": 9.8,
+        "calls": 10000,
+        "method": "DWT CYCCNT, loop overhead subtracted"
+      },
+      "keygen_s": 5.1999606625,
+      "keygen_compressions": 1425408,
+      "keygen_th_calls": 1384448,
+      "keygen_padded_blocks": 1605632,
+      "signatures": [
+        {
+          "message": "vector",
+          "s": 0.89421915,
+          "compressions": 224840,
+          "th_calls": 219523,
+          "padded_blocks": 267765
+        },
+        {
+          "message": "vector",
+          "s": 0.8063919,
+          "compressions": 194947,
+          "th_calls": 184036,
+          "padded_blocks": 237872
+        },
+        {
+          "message": "c5283f02d165cdb650c562d595846cb3dd4ef3cbb429cf1ab83b5b7ea211fafc",
+          "s": 0.79099429375,
+          "compressions": 197434,
+          "th_calls": 193181,
+          "padded_blocks": 240359
+        },
+        {
+          "message": "3ea307b41dfcc2efbc25ae763833d139e32198b4f5662345a4d18af496178f24",
+          "s": 0.830680075,
+          "compressions": 208241,
+          "th_calls": 203886,
+          "padded_blocks": 251166
+        },
+        {
+          "message": "9121b5e4260b9fa4aad6f92fefe79f3254245a0ba6ab68876353c8c5ffe8ab37",
+          "s": 0.82379745,
+          "compressions": 199911,
+          "th_calls": 189036,
+          "padded_blocks": 242836
+        }
+      ],
+      "sign_s_mean": 0.8292165737499999,
+      "sign_s_min": 0.79099429375,
+      "sign_s_max": 0.89421915
+    }
+  }
+}
