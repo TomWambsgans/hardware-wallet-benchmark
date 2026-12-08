@@ -1,0 +1,57 @@
+diff --git a/build-docker.sh b/build-docker.sh
+index 2028525..1157c7e 100644
+--- a/build-docker.sh
++++ b/build-docker.sh
+@@ -397,7 +397,8 @@ for TREZOR_MODEL in ${MODELS[@]}; do
+       done
+       for item in bootloader secmon kernel firmware prodtest; do
+         # Append the labeled fingerprint, preceded by '# <artifact name>'.
+-        if [ "\$item" != kernel ] && [ -s build/artifacts/$TREZOR_MODEL/\$item.bin ]; then
++        # (none under a custom vendor header, e.g. the unsafe one: no signing label exists)
++        if [ "\$item" != kernel ] && [ -z "$VENDOR_HEADER" ] && [ -s build/artifacts/$TREZOR_MODEL/\$item.bin ]; then
+           src=\$(ls build/artifacts/pub/\$item-$TREZOR_MODEL*.bin 2>/dev/null | head -n1 || true)
+           src=\${src##*/}
+           {
+diff --git a/core/embed/projects/prodtest/build.rs b/core/embed/projects/prodtest/build.rs
+index bb2b1a7..dc42d67 100644
+--- a/core/embed/projects/prodtest/build.rs
++++ b/core/embed/projects/prodtest/build.rs
+@@ -67,6 +67,24 @@ fn main() -> Result<()> {
+                     "prodtest_power_manager.c",
+                     "prodtest_secrets.c",
+                     "prodtest_wpc.c",
++                    "prodtest_sphincs_ext.c",
++                    "prodtest_sphincs_diag.c",
++                ],
++            );
++            // SPHINCS+ benchmark (hardware-wallet-benchmark): portable C scheme, hash.c
++            // wrapped by hash_ext.c (sha256-padded), Thumb-2 BLAKE2s and SHA-256
++            // compressions and Keccak-f[1600]. hash.c is compiled through hash_ext.c.
++            lib.add_sources_in_dir(
++                "cmd/sphincs",
++                [
++                    "sphincs.c",
++                    "hash_ext.c",
++                    "blake2s.c",
++                    "sha256.c",
++                    "keccak.c",
++                    "blake2s_thumb2.S",
++                    "sha256_thumb2.S",
++                    "keccak_thumb2.S",
+                 ],
+             );
+ 
+diff --git a/core/embed/sec/hash_processor/build.rs b/core/embed/sec/hash_processor/build.rs
+index 4edd5b4..3949a92 100644
+--- a/core/embed/sec/hash_processor/build.rs
++++ b/core/embed/sec/hash_processor/build.rs
+@@ -7,6 +7,9 @@ pub fn def_module(lib: &mut CLibrary) -> Result<()> {
+         lib.add_include("hash_processor/inc");
+         lib.add_define("USE_HASH_PROCESSOR", Some("1"));
+         lib.add_source("hash_processor/stm32u5/hash_processor.c");
++        // HASH peripheral driver of trezor-firmware andrewkozlik/slh-dsa-hw-sha
++        // (fetched by hardware-wallet-benchmark's trezor/build.sh)
++        lib.add_source("hash_processor/stm32u5/xsha256.c");
+     } else {
+         bail_unsupported!();
+     }
