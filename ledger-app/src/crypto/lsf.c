@@ -410,7 +410,8 @@ void lsf_digest(lsf_digest_t *d, const uint8_t R[LSF_N], uint64_t *idx, uint16_t
 
 // ---- The verifier ----
 
-bool lsf_verify(const uint8_t pk[LSF_PK_BYTES], const uint8_t m[LSF_MSG_BYTES], const uint8_t sig[LSF_SIG_BYTES]) {
+bool lsf_verify_top(const uint8_t pk[LSF_PK_BYTES], const uint8_t m[LSF_MSG_BYTES], const uint8_t sig[LSF_SIG_BYTES],
+                    uint64_t *idx_out, uint8_t top_msg[LSF_N]) {
     static const uint32_t heights[LSF_LAYERS] = {LSF_H0, LSF_H1, LSF_HTOP};
     const uint8_t *P = pk, *root = pk + LSF_N;
     lsf_digest_t   d;
@@ -423,6 +424,9 @@ bool lsf_verify(const uint8_t pk[LSF_PK_BYTES], const uint8_t m[LSF_MSG_BYTES], 
 
     lsf_digest_init(&d, P, root, m);
     lsf_digest(&d, sig, &idx, leaves);
+    if (idx_out != NULL) {
+        *idx_out = idx;
+    }
     tree = (uint32_t) (idx >> LSF_H0);
     keypair = (uint32_t) (idx & ((1u << LSF_H0) - 1u));
 
@@ -457,6 +461,9 @@ bool lsf_verify(const uint8_t pk[LSF_PK_BYTES], const uint8_t m[LSF_MSG_BYTES], 
                            | sig[at + 3];
         uint8_t  x[LSF_V];
         uint32_t cnt = counter;
+        if (layer == LSF_LAYERS - 1u && top_msg != NULL) {
+            memcpy(top_msg, msg, LSF_N);  // what the top one-time key signs
+        }
         // One attempt at exactly this counter: the digit sum must be T.
         if (!lsf_wots_counter(P, layer, ltree, leaf, msg, &cnt, 1, x)) {
             return false;
@@ -494,4 +501,8 @@ bool lsf_verify(const uint8_t pk[LSF_PK_BYTES], const uint8_t m[LSF_MSG_BYTES], 
         }
         return diff == 0 && at == LSF_SIG_BYTES;
     }
+}
+
+bool lsf_verify(const uint8_t pk[LSF_PK_BYTES], const uint8_t m[LSF_MSG_BYTES], const uint8_t sig[LSF_SIG_BYTES]) {
+    return lsf_verify_top(pk, m, sig, NULL, NULL);
 }

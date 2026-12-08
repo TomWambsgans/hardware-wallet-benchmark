@@ -13,6 +13,7 @@ legacy-p99r/.sdk/
 
 # Test builds
 tests/signer/build/
+tests/emu/build/
 legacy-p99r/tests/emu/build/
 legacy-p99r/tests/emu/build-*/
 legacy-p99r/tests/native/spx_native

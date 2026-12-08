@@ -8,7 +8,16 @@
 //   verify PK M SIG              -> "verify 1|0"
 //   init                         -> "init status S load L count C op O kg K"
 //   poke OFF XOR                 store[OFF] ^= XOR
+//   peek OFF LEN                 -> "peek HEX"
+//   fill OFF LEN BYTE            store[OFF .. OFF + LEN) = BYTE (an erased or overwritten region)
+//   kgbegin SEED                 lsf_dev_keygen_begin only (no step): as if the power was cut right after
 //   reset                        lsf_dev_reset
+//   walk M                       the index the randomizer walk lands on for M under the loaded key
+//                                -> "walk IDX TOPLEAF MIDDLE BOTTOM"  (MIDDLE: the top leaf and middle leaf, 15 bits)
+//   fault POINT                  arms the test-only fault injector (lsf_dev.h, LSF_FP_*); a build
+//                                without LSF_FAULT_HOOK answers "err nohook"
+//   cm                           -> "cm TAGS MIDDLE BOTTOM FORS RECHECK" (the countermeasures compiled in)
+//   sign ...                     its phases: grind fors counter tree top verify fors2 tree2 recheck
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -146,6 +155,60 @@ int main(void) {
                 store[off] ^= (uint8_t) x;
             }
             printf("ok\n");
+        } else if (strcmp(cmd, "peek") == 0) {
+            unsigned long off = strtoul(a, NULL, 10), len = strtoul(b, NULL, 10);
+            if (off > LSF_STORE_BYTES || len > LSF_STORE_BYTES - off) {
+                printf("err range\n");
+                continue;
+            }
+            printf("peek ");
+            hex(store + off, len);
+            printf("\n");
+        } else if (strcmp(cmd, "fill") == 0) {
+            unsigned long off = strtoul(a, NULL, 10), len = strtoul(b, NULL, 10), v = strtoul(c, NULL, 10);
+            if (n != 4 || off > LSF_STORE_BYTES || len > LSF_STORE_BYTES - off) {
+                printf("err range\n");
+                continue;
+            }
+            memset(store + off, (int) v, len);
+            printf("ok\n");
+        } else if (strcmp(cmd, "kgbegin") == 0) {
+            uint8_t seed[32];
+            if (unhex(a, seed, 32)) {
+                printf("err bad seed\n");
+                continue;
+            }
+            printf("kgbegin %d\n", lsf_dev_keygen_begin(&G, seed));
+        } else if (strcmp(cmd, "walk") == 0) {
+            uint8_t      m[LSF_MSG_BYTES], R[LSF_N], step[LSF_N];
+            uint16_t     leaves[LSF_K];
+            uint64_t     idx = 0;
+            lsf_digest_t dg;
+            if (unhex(a, m, LSF_MSG_BYTES) || G.key_status != LSF_KEY_READY) {
+                printf("err walk\n");
+                continue;
+            }
+            lsf_rand_init(&G.key, m, R, step);
+            lsf_digest_init(&dg, G.key.P, G.key.root, m);
+            for (;;) {
+                lsf_digest(&dg, R, &idx, leaves);
+                if ((idx >> (LSF_H0 + LSF_H1)) < LSF_KEPT) {
+                    break;
+                }
+                lsf_rand_next(R, step);
+            }
+            printf("walk %llu %u %u %u\n", (unsigned long long) idx, (unsigned) (idx >> (LSF_H0 + LSF_H1)),
+                   (unsigned) (idx >> LSF_H0), (unsigned) idx);
+        } else if (strcmp(cmd, "fault") == 0) {
+#if LSF_FAULT_HOOK
+            g_lsf_fault = (uint32_t) strtoul(a, NULL, 10);
+            printf("ok\n");
+#else
+            printf("err nohook\n");
+#endif
+        } else if (strcmp(cmd, "cm") == 0) {
+            printf("cm %d %d %d %d %d\n", LSF_CM_TOP_TAGS, LSF_CM_DOUBLE_MIDDLE, LSF_CM_DOUBLE_BOTTOM, LSF_CM_DOUBLE_FORS,
+                   LSF_CM_COUNTER_RECHECK);
         } else if (strcmp(cmd, "reset") == 0) {
             lsf_dev_reset(&G);
             printf("ok\n");

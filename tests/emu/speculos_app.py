@@ -3,8 +3,9 @@ tests/emu/speculos_app.sh in phases that share one NVM image:
 
   --phase 1   test build: INFO; key generation begun and left after two steps (the emulator is then stopped)
   --phase 2   test build, image reloaded: key generation resumed to the end, public key = vector; two
-              signatures (the app's own step, a test budget) = vectors; counter 2; refusals (budget over the
-              cap, wrong lengths, reading a signature that is not ready)
+              signatures (the app's own step, a test budget) = vectors, each the first under its top leaf
+              (the middle tree built twice, a tag written); counter 2; refusals (budget over the cap,
+              wrong lengths, reading a signature that is not ready)
   --phase 3   test build, image reloaded: the key and the counter (2) survived; a third signature; counter 3
   --phase 4   device build on the test build's image: the key is not loaded (another mode)
   --device    device build, empty image: a key from the device's random generator; two signatures,
@@ -27,7 +28,9 @@ sys.path.insert(0, str(ROOT / "tests" / "signer"))
 import ref  # noqa: E402
 
 CLA = 0xE0
-INFO, KEYGEN, PUBKEY, SIGN, GET_SIG, STATS, NOP, RESET = 1, 2, 3, 4, 5, 6, 8, 0x0A
+INFO, KEYGEN, PUBKEY, SIGN, GET_SIG, STATS, NOP, RESET, FAULT = 1, 2, 3, 4, 5, 6, 8, 0x0A, 0x0B
+PHASES = ["grind", "fors", "counters", "lower_trees", "top", "verify", "fors_again", "trees_again", "counters_again"]
+CM_ALL = 0x1F   # INFO's last byte: tags, double middle, double bottom, double FORS, counter re-check (0x80: the fault injector)
 SIG_BYTES, CHUNK = 5826, 240
 FAILS = []
 MAX_APDU = 0  # the most permutations one APDU did (test build)
@@ -50,7 +53,7 @@ def sw_of(f):
 def info(dev):
     b = dev.apdu(CLA, INFO)
     return dict(version=tuple(b[:3]), params=list(b[3:14]), status=b[14], count=int.from_bytes(b[15:19], "big"),
-                flags=b[19], kg=b[20])
+                flags=b[19], kg=b[20], cm=b[21])
 
 
 def run_op(dev, ins, first_data, budget=None, test=True):
@@ -94,6 +97,8 @@ def main():
         check(name == "leanSPHINCS final", "device build: app name %r, version %s" % (name, version))
         i = info(dev)
         check(i["flags"] & 1 == 0 and i["status"] == 0, "device build: no key, not a test build")
+        check(i["cm"] == CM_ALL, "device build: every fault countermeasure, no fault injector (INFO %#04x)" % i["cm"])
+        check(sw_of(lambda: dev.apdu(CLA, FAULT, 1)) == 0x6D00, "device build: no fault-injection APDU (6D00)")
         check(sw_of(lambda: dev.apdu(CLA, KEYGEN, 0, 0, seed)) == 0xB006, "device build: a host seed is refused (B006)")
         n, _, dt = run_op(dev, KEYGEN, b"", test=False)
         pk = dev.apdu(CLA, PUBKEY)
@@ -115,6 +120,8 @@ def main():
         check(name == "leanSPHINCS final TEST", "test build: app name %r, version %s" % (name, version))
         i = info(dev)
         check(i["params"] == [18, 22, 6, 6, 18, 9, 36, 16, 1, 84, 9] and i["flags"] & 1, "INFO: the final set, test build")
+        check(i["cm"] == CM_ALL, "INFO: every fault countermeasure, no fault injector (%#04x)" % i["cm"])
+        check(sw_of(lambda: dev.apdu(CLA, FAULT, 1)) == 0x6D00, "no fault-injection APDU in this build (6D00)")
         check(sw_of(lambda: dev.apdu(CLA, KEYGEN, 0, 0, b"")) == 0xB006, "a test build makes no key from the device's generator")
         out = dev.apdu(CLA, KEYGEN, 0, 0, seed, timeout_s=600)
         out = dev.apdu(CLA, KEYGEN, 1, 0, (20000).to_bytes(4, "big"), timeout_s=600)
@@ -142,7 +149,7 @@ def main():
             n, total, dt = run_op(dev, SIGN, bytes.fromhex(sv["m"]), budget)
             sig = read_sig(dev)
             st = dev.apdu(CLA, STATS)
-            phases = [int.from_bytes(st[4 + 4 * q:8 + 4 * q], "big") for q in range(6)]
+            phases = [int.from_bytes(st[4 + 4 * q:8 + 4 * q], "big") for q in range(len(PHASES))]
             check(sig.hex() == sv["sig"], "signature %d = vector (%d APDUs, %s permutations, phases %s; %.0f s emulated)"
                   % (j, n, f"{total:,}", phases, dt))
             rec.setdefault("signatures", []).append(dict(m=sv["m"], walk=sv["walk"], counters=sv["counters"], apdus=n,

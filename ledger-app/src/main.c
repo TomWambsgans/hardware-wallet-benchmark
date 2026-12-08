@@ -2,6 +2,9 @@
 // (lean-sphincs 3219d4a: 3 layers 22 + 6 + 6, n = 18, FORS 18 x 9, WOTS+C 36 x 16, T = 340;
 // signature 5,826 bytes, public key 36). The key keeps the first 2^9 leaves of the top layer
 // (src/crypto/lsf_dev.h); a counter refuses to sign past the key's lifetime of 715,800 signatures.
+// Fault countermeasures (lsf_dev.h, LSF_CM_*): the values the one-time keys sign are computed twice
+// or compared with a record in flash, the counter searches are run twice, and the signature is
+// verified, before anything can be read.
 //
 // A research app for a test device: no on-screen confirmation, unsigned, the seed and the cached
 // subtree unencrypted in the app's flash, and the screen freezes during each step of work.
@@ -13,16 +16,22 @@
 //
 // APDUs (CLA 0xE0, integers big-endian):
 //   01 INFO        -> version (3) | n, layers 22 6 6, k, a, v, chain, T (2), kept bits | key status |
-//                     signatures made (4) | flags | key-generation pages done
+//                     signatures made (4) | flags | key-generation pages done | countermeasures
+//                     (bit 0 top tags, 1 double middle, 2 double bottom, 3 double FORS, 4 counter
+//                     re-check; bit 7: a fault-injection build, never loaded on a device)
 //   02 KEYGEN      P1 = 0 begin [test: seed (32)] and a first step; 1 step [test: budget (4)]
 //                  -> 1 more / 0 done [test: | permutations of this APDU (4) | total (4)]
 //   03 GET_PUBKEY  -> P (18) | root (18)
 //   04 SIGN        P1 = 0 begin, message (36), and a first step; 1 step [test: budget (4)]
 //                  -> 1 more / 0 ready [test: | permutations of this APDU (4) | total (4)]
 //   05 GET_SIG     P1 = chunk i -> signature bytes [240 i, 240 i + 240)
-//   06 GET_STATS   test build: permutations of the last operation, total and per phase
+//   06 GET_STATS   test build: permutations of the last operation, total and per phase (grinding,
+//                  FORS, counters, lower trees, top key, verification, FORS again, trees again,
+//                  counters again)
 //   08 NOP
-//   0A RESET       data "RESET": erase the key, the subtree and the counter
+//   0A RESET       data "RESET": erase the key, the subtree, the counter and the tags
+//   0B FAULT       only in the emulator's fault-injection build (LSF_FAULT_HOOK=1, scripts/build.sh
+//                  fault; not in dist/): P1 = the point where the next signature is disturbed
 //
 // One APDU never works longer than about 45 s: a step stops before the unit that would pass its
 // budget (the app's own: 60,000 permutations, about 10 s; a test build's: at most STEP_BUDGET_MAX),
@@ -43,6 +52,10 @@
 #include "crypto/lsf.h"
 #include "crypto/lsf_dev.h"
 
+#if LSF_FAULT_HOOK && !LSF_TEST_MODE
+#error "the fault injector exists in test builds only"
+#endif
+
 #define CLA 0xE0
 
 enum {
@@ -54,6 +67,9 @@ enum {
     INS_GET_STATS = 0x06,
     INS_NOP = 0x08,
     INS_RESET = 0x0A,
+#if LSF_FAULT_HOOK
+    INS_FAULT = 0x0B,
+#endif
 };
 
 #define SW_OK              0x9000
@@ -299,7 +315,7 @@ static void handle(const command_t *cmd) {
         case INS_INFO: {
             static const uint8_t params[11] = {LSF_N,   LSF_HTOP, LSF_H1,     LSF_H0,          LSF_K,     LSF_A,
                                                LSF_V,   LSF_CHAIN, LSF_T >> 8, LSF_T & 0xFF,    LSF_KEPT_B};
-            uint8_t out[3 + 11 + 1 + 4 + 1 + 1];
+            uint8_t out[3 + 11 + 1 + 4 + 1 + 1 + 1];
             if (!plain_command(cmd, 0, 0)) {
                 return;
             }
@@ -315,6 +331,7 @@ static void handle(const command_t *cmd) {
                                  | (G_dev.load_error == LSF_LOAD_MODE ? FLAG_OTHER_MODE : 0)
                                  | (G_dev.load_error == LSF_LOAD_TREE ? FLAG_BAD_TREE : 0));
             out[20] = (uint8_t) G_dev.kg_pages;
+            out[21] = (uint8_t) LSF_CM_FLAGS;
             io_send_response_pointer(out, sizeof(out), SW_OK);
             return;
         }
@@ -381,6 +398,21 @@ static void handle(const command_t *cmd) {
             lsf_dev_reset(&G_dev);
             io_send_sw(SW_OK);
             return;
+#if LSF_FAULT_HOOK
+        case INS_FAULT:
+            // Emulator only: arms the test fault injector for the next signature (lsf_dev.h, LSF_FP_*).
+            if (cmd->p2 != 0 || cmd->p1 >= LSF_FP_N) {
+                io_send_sw(SW_WRONG_P1P2);
+                return;
+            }
+            if (cmd->lc != 0) {
+                io_send_sw(SW_WRONG_LENGTH);
+                return;
+            }
+            g_lsf_fault = cmd->p1;
+            io_send_sw(SW_OK);
+            return;
+#endif
         default:
             io_send_sw(SW_INS_UNSUPPORTED);
             return;
@@ -392,11 +424,13 @@ void app_main(void) {
 
     keccak_setup();
     // The key, the subtree and the counter from flash; an interrupted key generation resumes.
+    // (A top leaf's tag is read from flash when a signature lands on it.)
     lsf_dev_init(&G_dev);
 
     io_init();
     nbgl_useCaseHomeAndSettings(APPNAME, &C_home_pqbench_14px,
-                                LSF_TEST_MODE ? "TEST MODE\nunsigned PoC" : "leanSphincs final\nunsigned PoC",
+                                LSF_FAULT_HOOK ? "FAULT INJECTION\nemulator only"
+                                               : LSF_TEST_MODE ? "TEST MODE\nunsigned PoC" : "leanSphincs final\nunsigned PoC",
                                 INIT_HOME_PAGE, NULL, NULL, NULL, app_quit);
 
     for (;;) {

@@ -104,8 +104,11 @@ def deepest(f: str, path: tuple[str, ...] = ()) -> tuple[int, list[str]]:
 recursion: set[str] = set()
 print(f"{ASM}: {len(calls)} functions, {len(frames)} with a clang frame size, "
       f"{sum(1 for f in calls if f not in frames)} from their prologue")
-for entry in ("main", "app_main", "ls_dev_keygen_begin", "ls_dev_keygen_step", "ls_dev_sign_begin", "ls_dev_sign_step",
-              "ls_dev_init", "ls_verify", "io_recv_command"):
+# The entry points of the app at hand: the final-set app's (lsf_*) or the P99r app's (ls_*).
+PREFIX = "lsf_" if any(f.startswith("lsf_dev_") for f in calls) else "ls_"
+VERIFY = "lsf_verify_top" if PREFIX == "lsf_" else "ls_verify"
+for entry in ("main", "app_main", PREFIX + "dev_keygen_begin", PREFIX + "dev_keygen_step", PREFIX + "dev_sign_begin",
+              PREFIX + "dev_sign_step", PREFIX + "dev_init", VERIFY, "io_recv_command"):
     if entry not in calls:
         print(f"{entry:22s} (inlined or absent)")
         continue

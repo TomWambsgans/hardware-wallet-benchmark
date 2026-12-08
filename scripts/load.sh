@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install one of the final-set builds (scripts/build.sh, app 0.4.0: ledger-app) on a
+# Install one of the final-set builds (scripts/build.sh, app 0.5.0: ledger-app) on a
 # USB-connected, unlocked Nano S Plus, then open it. legacy-p99r/scripts/load.sh with other names and lists.
 #
 #   scripts/load.sh test     dist/leansphincs-final-test.apdu, app "leanSPHINCS final TEST": the host
@@ -39,6 +39,12 @@ for f in "$APDU" "$ELF"; do
     grep -v '^#' "$APPROVED" | grep -qxF "$h  $n" || {
         echo "REFUSED: $f ($h) is not in scripts/APPROVED-SHA256: not loaded." >&2
         echo "Only the reviewed builds listed there are loaded (legacy-p99r/SAFETY.md). A new build needs the safety re-verification first." >&2; exit 1; }
+done
+# The emulator's fault-injection build (scripts/build.sh fault) is never loaded, whatever the lists say.
+for f in "$APDU" "$ELF"; do
+    if grep -qa g_lsf_fault "$f"; then
+        echo "REFUSED: $f contains the test fault injector (an emulator-only build): not loaded." >&2; exit 1
+    fi
 done
 # Belt and braces: builds that must never be loaded, by the hash of either file, whatever the lists say:
 # the builds withdrawn on 2026-11-11 15:28 (BENCH mode 48: a jump into RAM, an app fault; the device

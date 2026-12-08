@@ -175,6 +175,12 @@ void lsf_digest(lsf_digest_t *d, const uint8_t R[LSF_N], uint64_t *idx, uint16_t
 // The verifier: true if sig is a signature of m under pk (P || root).
 bool lsf_verify(const uint8_t pk[LSF_PK_BYTES], const uint8_t m[LSF_MSG_BYTES], const uint8_t sig[LSF_SIG_BYTES]);
 
+// The same, and what the verifier itself derived from the signature: its index (34 bits) and the
+// value its top one-time key signs (the root of the middle tree, recomputed from the signature's
+// lower layers). The signer records and compares these, not its own working values (lsf_dev.h).
+bool lsf_verify_top(const uint8_t pk[LSF_PK_BYTES], const uint8_t m[LSF_MSG_BYTES], const uint8_t sig[LSF_SIG_BYTES],
+                    uint64_t *idx_out, uint8_t top_msg[LSF_N]);
+
 void lsf_wipe(void *p, uint32_t len);
 
 // The stack the library uses is under 3.4 KB (dist/budget-*.txt); lsf_stack_scrub zeroes 3 KB

@@ -1,7 +1,8 @@
 """The final-set signer INSIDE THE BUILT APP (dist/leansphincs-final-test.elf: the SDK's clang, flags,
 byte-wise memcpy and PIC) under Unicorn, as legacy-p99r/tests/emu/run_app.py does for the P99r app: a whole key generation
-and the signatures of one vector key, checked against tests/signer/vectors.json, with the instructions executed
-per Keccak-f permutation. The flash image is loaded at another address than its link address (position
+and the signatures of one vector key (each the first under its top leaf: every second computation of the fault
+countermeasures runs), checked against tests/signer/vectors.json, with the instructions executed per Keccak-f
+permutation. The flash image is loaded at another address than its link address (position
 independence is exercised). nvm_write is replaced by a copy into the mapped flash (zero instructions).
 
     env/venv/bin/python tests/emu/unicorn_app.py [--elf ELF] [--json FILE]
@@ -22,6 +23,10 @@ sys.path.insert(0, str(ROOT / "legacy-p99r" / "tests" / "emu"))   # the Unicorn 
 
 from run_app import App, LINK, LOAD  # noqa: E402,F401
 from run_ls import DEVICE_NS_PER_INSTRUCTION  # noqa: E402
+# Expected permutations of a signature (tests/signer/costs.py: the fixed parts are exact, the walk and
+# the three counter searches at their expectations).
+EXPECTED = {"under a top leaf that has signed": 165574, "the first under a top leaf": 200968,
+            "without the fault countermeasures": 105275}
 BUF = 0x20000000
 OFF_P, OFF_ROOT = 32, 82  # lsf_key_t at the start of lsf_dev_t: seed (32), P (18), prf (32), root (18)
 
@@ -117,14 +122,16 @@ def main():
     ipp = tot_n / tot_p
     out["sign_ipp"] = ipp
     print(f"MODELLED (not measured), {ipp:,.0f} instructions per permutation in signing, {kg_n / kg_p:,.0f} in key generation "
-          f"(P99r app 0.3.0: 10,089 in signing, measured on the device at 5,957/s):")
+          f"(P99r app 0.3.0: 10,089 in signing, measured on the device at 5,957/s).")
+    print("Expected signatures (tests/signer/costs.py): " + ", ".join(f"{n:,} permutations {what}" for what, n in EXPECTED.items()))
+    out["expected_permutations"] = EXPECTED
     out["model"] = {}
     for name, ns in DEVICE_NS_PER_INSTRUCTION.items():
         rate = 1e9 / (ns * ipp)
-        row = dict(ns=ns, rate=rate, sign_105275_s=105275 / rate, keygen_s=kg_n * ns / 1e9)
+        row = dict(ns=ns, rate=rate, keygen_s=kg_n * ns / 1e9, **{"sign_s " + what: n / rate for what, n in EXPECTED.items()})
         out["model"][name] = row
-        print(f"  at {ns:5.2f} ns per instruction [{name}]: {rate:,.0f} permutations/s in signing; expected signature "
-              f"(105,275 permutations) {row['sign_105275_s']:.1f} s; key generation {row['keygen_s']:.0f} s")
+        print(f"  at {ns:5.2f} ns per instruction [{name}]: {rate:,.0f} permutations/s in signing; a signature "
+              + ", ".join(f"{n / rate:.1f} s {what}" for what, n in EXPECTED.items()) + f"; key generation {row['keygen_s']:.0f} s")
     if args.json:
         pathlib.Path(args.json).write_text(json.dumps(out, indent=1) + "\n")
 
