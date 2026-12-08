@@ -6,11 +6,10 @@ Ethereum), per second, measured during SPHINCS+ signing
 
 | | BLAKE2s | SHA-256 | Keccak-256 |
 |---|---|---|---|
-| Trezor Safe 3 | **80.3K/s** | **56.5K/s** | — |
+| Trezor Safe 3 | **80.7K/s** | **56.2K/s** | **14.4K/s** |
 | Ledger Nano S Plus | **32.6K/s** | **23.6K/s** | **5.8K/s** |
 
-Signatures match the test vectors. Raw data: `results/*.json`; table: `host/rates.py`. The
-Trezor's firmware includes Keccak-256 but has not been reflashed and measured with it yet.
+Signatures match the test vectors. Raw data: `results/*.json`; table: `host/rates.py`.
 
 ## The scheme
 
@@ -281,7 +280,13 @@ cd leanvm-pow && cargo run --release -- --difficulty 18 --log-inv-rate 2
 - **Trezor Safe 3.** The commands run inside Trezor's production-test firmware (a C command line
   over USB serial), so no Trezor firmware logic is involved; the key lives in RAM until the
   next reboot. The STM32U585 has a SHA-256 peripheral, not used here: it computes padded
-  SHA-256, not this scheme's bare compression.
+  SHA-256, not this scheme's bare compression. It has no Keccak hardware.
+- **Trezor Keccak-f[1600]: 10,469 cycles (15.3K/s in a loop), close to the floor.** Same code
+  and same cycle counts as the Nano (the M33 and M35P share a pipeline: BLAKE2s 1,865 vs
+  ~1,870 cycles). `tests/emu/cycles.py`, a static model of the loop, predicts 10,418 (433
+  cycles a round). The round's unavoidable work (50 loads, 50 stores, 40 + 15 θ, 47 ρ
+  rotations, 100 χ operations) is ~402 cycles, so at most ~7% is left; unrolling for the
+  Trezor's 8 KB instruction cache would recover about half of that.
 - **The SDK's `memset` and `memcpy` copy byte by byte** (~3 cycles a byte): the hot paths
   copy words instead.
 - **Not production code**: no on-screen confirmation, no side-channel or fault-attack

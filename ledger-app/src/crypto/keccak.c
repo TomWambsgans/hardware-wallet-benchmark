@@ -93,7 +93,7 @@ static inline uint32_t zip(uint32_t x) {
     return x;
 }
 
-void keccak_absorb(uint32_t s[50], const uint32_t *in, uint32_t n_words) {
+void keccak_absorb(uint32_t *s, const uint32_t *in, uint32_t n_words) {
     for (uint32_t i = 0; i < n_words; i += 2) {
         uint32_t lo = unzip(in[i]);
         uint32_t hi = i + 1 < n_words ? unzip(in[i + 1]) : 0;
@@ -108,7 +108,7 @@ void keccak_pad(uint32_t s[50], uint32_t n_bytes) {
     s[33] ^= 0x80000000u;
 }
 
-void keccak_squeeze(uint32_t *out, const uint32_t s[50], uint32_t n_words) {
+void keccak_squeeze(uint32_t *out, const uint32_t *s, uint32_t n_words) {
     for (uint32_t i = 0; i < n_words; i += 2) {
         out[i] = zip((s[i] & 0xFFFF) | (s[i + 1] << 16));
         out[i + 1] = zip((s[i] >> 16) | (s[i + 1] & 0xFFFF0000u));
@@ -202,7 +202,7 @@ void keccak_wipe_words(uint32_t *p, uint32_t words) {
 
 void keccak_stack_wipe(void) {}
 
-void keccak_absorb(uint32_t s[50], const uint32_t *in, uint32_t n_words) {
+void keccak_absorb(uint32_t *s, const uint32_t *in, uint32_t n_words) {
     for (uint32_t i = 0; i < n_words; i++) {
         s[i] ^= in[i];
     }
@@ -213,7 +213,7 @@ void keccak_pad(uint32_t s[50], uint32_t n_bytes) {
     ((uint8_t *) s)[135] ^= 0x80;
 }
 
-void keccak_squeeze(uint32_t *out, const uint32_t s[50], uint32_t n_words) {
+void keccak_squeeze(uint32_t *out, const uint32_t *s, uint32_t n_words) {
     memcpy(out, s, 4 * n_words);
 }
 

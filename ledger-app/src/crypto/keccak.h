@@ -10,15 +10,16 @@
 #define KECCAK_RATE_WORDS 34
 
 // XORs n_words (<= 34) input words (the input's bytes) into the start of the rate.
-void keccak_absorb(uint32_t s[50], const uint32_t *in, uint32_t n_words);
+// s is the state (50 words), or only its first n_words (rounded up to even).
+void keccak_absorb(uint32_t *s, const uint32_t *in, uint32_t n_words);
 
 // XORs the padding of a final block holding n_bytes (< 136) of input.
 void keccak_pad(uint32_t s[50], uint32_t n_bytes);
 
 void keccak_permute(uint32_t s[50]);
 
-// The first n_words (even) words of output.
-void keccak_squeeze(uint32_t *out, const uint32_t s[50], uint32_t n_words);
+// The first n_words (even) words of output, from s: the state or its first n_words.
+void keccak_squeeze(uint32_t *out, const uint32_t *s, uint32_t n_words);
 
 // First 16 bytes of Keccak-256(block[0..len)), len <= 64, block zero-padded.
 void keccak256_oneblock16(uint32_t out[4], const uint32_t block[16], uint32_t len);
