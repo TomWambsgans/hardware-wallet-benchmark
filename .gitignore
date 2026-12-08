@@ -28,3 +28,4 @@ leanvm-pow/ledger/app/glyphs/
 
 # Rootless build and emulation environment (scripts/build-rootless.sh, scripts/emu-rootless.sh)
 env/
+tests/final/build/
