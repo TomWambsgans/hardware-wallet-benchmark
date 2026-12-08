@@ -1,3 +1,4 @@
-app version 0.4.0, built by scripts/build.sh
+app version 0.5.0, built by scripts/build.sh
 leanSphincs final set (lean-sphincs 3219d4a), KECCAK_PERM=2; no BENCH command
+fault countermeasures (src/crypto/lsf_dev.h): top tags, double middle, double bottom, double FORS, counter re-check: all on; no fault injector
 NOT approved for loading until listed in scripts/APPROVED-SHA256 (scripts/load.sh); see legacy-p99r/SAFETY.md.

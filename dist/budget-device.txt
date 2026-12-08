@@ -1,15 +1,15 @@
-/projects/leanSPHINCS-ledger-poc-restructure/dist/leansphincs-final-device.elf
-flash   76,352 of 409,600 bytes (18.6%): code and constants 39,172, NVM data 36,864 (72 pages of 512), install parameters 64
-RAM      8,408 of 40,960 bytes for globals (with the 4-byte stack-protector word); 32,548 left for the stack
-/projects/leanSPHINCS-ledger-poc-restructure/ledger-app/debug/app.asm: 241 functions, 612 with a clang frame size, 88 from their prologue
-main                    4,088 bytes: main(8) > standalone_app_main(56) > app_main(104) > lsf_dev_sign_step(848) > lsf_stack_scrub(3072)
-app_main                4,024 bytes: app_main(104) > lsf_dev_sign_step(848) > lsf_stack_scrub(3072)
-ls_dev_keygen_begin    (inlined or absent)
-ls_dev_keygen_step     (inlined or absent)
-ls_dev_sign_begin      (inlined or absent)
-ls_dev_sign_step       (inlined or absent)
-ls_dev_init            (inlined or absent)
-ls_verify              (inlined or absent)
+dist/leansphincs-final-device.elf
+flash   96,832 of 409,600 bytes (23.6%): code and constants 43,504, NVM data 53,248 (104 pages of 512), install parameters 64
+RAM      8,992 of 40,960 bytes for globals (with the 4-byte stack-protector word); 31,964 left for the stack
+ledger-app/debug/app.asm: 244 functions, 616 with a clang frame size, 88 from their prologue
+main                    3,992 bytes: main(8) > standalone_app_main(56) > app_main(104) > lsf_dev_init(752) > lsf_stack_scrub(3072)
+app_main                3,928 bytes: app_main(104) > lsf_dev_init(752) > lsf_stack_scrub(3072)
+lsf_dev_keygen_begin    3,088 bytes: lsf_dev_keygen_begin(16) > lsf_stack_scrub(3072)
+lsf_dev_keygen_step     3,760 bytes: lsf_dev_keygen_step(688) > lsf_stack_scrub(3072)
+lsf_dev_sign_begin      3,096 bytes: lsf_dev_sign_begin(24) > lsf_stack_scrub(3072)
+lsf_dev_sign_step       3,680 bytes: lsf_dev_sign_step(608) > lsf_stack_scrub(3072)
+lsf_dev_init            3,824 bytes: lsf_dev_init(752) > lsf_stack_scrub(3072)
+lsf_verify_top          2,496 bytes: lsf_verify_top(1488) > lsf_wots_counter(720) > keccak_permute_from(0) > keccakf1600_v2_from_asm(288)
 io_recv_command           232 bytes: io_recv_command(8) > io_legacy_apdu_rx(40) > os_io_handle_default_apdu(136) > os_pki_load_certificate(32) > SVC_Call(0) > exception(0) > os_longjmp(0) > try_context_get(16)
 indirect calls not followed, in functions reachable from main: 10 in 4 functions (getContentAtIdx, getContentPage, getPairData, nbgl_layoutAddMenuList)
 recursion met (not followed) at: SVC_Call, drawStep

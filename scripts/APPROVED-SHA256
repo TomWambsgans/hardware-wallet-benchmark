@@ -1,7 +1,7 @@
 # Approved binaries of the final-set app (ledger-app): the ONLY files scripts/load.sh will
 # send to a device. One "<sha256>  <file name>" per line, as in dist/SHA256SUMS.
 #
-# EMPTY ON PURPOSE. The builds of dist/ (app 0.4.0) passed the checks listed in README.md
+# EMPTY ON PURPOSE. The builds of dist/ (app 0.5.0, with the fault countermeasures) passed the checks listed in README.md
 # but have not had the safety re-verification that the P99r builds had before their approval
 # (legacy-p99r/scripts/APPROVED-APDU-SHA256: APDU fuzzing, ELF comparison, whole-app emulation). The user adds
 # their hashes here after review.
