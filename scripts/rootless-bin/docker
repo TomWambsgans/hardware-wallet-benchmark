@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A stand-in for `docker run` where there is no Docker daemon: put this directory first in PATH
-# and the repository's Docker scripts (scripts/build.sh, tests/emu/build.sh) run unchanged.
+# and the repository's Docker scripts (legacy-p99r/scripts/build.sh, legacy-p99r/tests/emu/build.sh) run unchanged.
 # The image is pulled with curl and unpacked under env/ (scripts/oci-pull.sh); the command runs
 # in a user namespace (scripts/in-rootfs.sh).
 #

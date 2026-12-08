@@ -2,7 +2,7 @@
 
     env/venv/bin/python scripts/stack-estimate.py [ledger-app]
 
-Inputs, all written by the SDK build (scripts/build-rootless.sh; the app Makefile adds -fstack-usage):
+Inputs, all written by the SDK build (scripts/build.sh, legacy-p99r/scripts/build-rootless.sh; the app Makefile adds -fstack-usage):
   ledger-app/build/nanos2/obj/**/*.su   clang's frame size of every compiled C function
   ledger-app/debug/app.asm              the disassembly: who calls whom (bl / b to a function symbol)
 A function without a .su entry (the hand-written assembly) gets the bytes its prologue pushes

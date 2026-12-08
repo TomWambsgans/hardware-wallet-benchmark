@@ -1,5 +1,3 @@
-app version 0.3.0, built by scripts/build-dist.sh
-leansphincs-poc-{test,device}-layout3: secret layout 3 (the default), KECCAK_PERM=2 (the second version, device-proven)
-leansphincs-poc-{test,device}-layout2: secret layout 2, KECCAK_PERM=2; built and tested, not approved for loading
-test builds: BENCH 0 to 20 and 32 (bench_perm.h); device-mode builds: BENCH 0 to 17; every count capped (APDU.md)
-Loaded only once listed in scripts/APPROVED-APDU-SHA256 (scripts/load.sh); see SAFETY.md.
+app version 0.4.0, built by scripts/build.sh
+leanSphincs final set (lean-sphincs 3219d4a), KECCAK_PERM=2; no BENCH command
+NOT approved for loading until listed in scripts/APPROVED-SHA256 (scripts/load.sh); see legacy-p99r/SAFETY.md.

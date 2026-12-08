@@ -1,218 +1,180 @@
-# Hashes per second on a Ledger Nano S Plus and a Trezor Safe 3
+# leanSPHINCS on a Ledger Nano S Plus
 
-BLAKE2s and SHA-256 compressions, and Keccak-f[1600] permutations (Keccak-256, as in
-Ethereum), per second, measured during SPHINCS+ signing
-([leanVM's variant](https://github.com/leanEthereum/leanMultisig/blob/5fe073bef6fb1cae20b3a2394c69f60489c2eacf/doc/sphincs/main.tex)).
+A hardware-wallet signer for **leanSPHINCS**, a post-quantum, hash-based signature for Ethereum:
+SPHINCS+ (the FIPS 205 layout) with every hash Keccak-256, WOTS+C and FORS one-time keys, 18-byte
+hashes and a security proof in Lean 4 (143 bits). This app implements its **final parameter set**,
+lean-sphincs commit `3219d4a60eff6f85cf652e95063f60d66f98b703` (`parameters.tex`; reference signer
+`evm/gen.py`), on a Ledger Nano S Plus.
 
-| | BLAKE2s | SHA-256 | Keccak-256 |
+**Status: not yet run on a device; the builds are not approved for loading.** Everything below is
+checked under emulation (native, Speculos, Unicorn, qemu) against the reference; the device times are
+modelled from the permutation rate measured with the earlier PoC.
+
+- [`legacy-p99r/`](legacy-p99r/README.md): the device-measured proof of concept at an earlier
+  parameter set (P99r: one tree of height 24, 4,420-byte signatures), kept as history: 5,957 Keccak
+  permutations per second while signing on a real Nano S Plus, key generation 90.8 s, 11.3 s a signature.
+- [`BENCHMARK.md`](BENCHMARK.md): the upstream README. This repository is a fork of
+  [TomWambsgans/hardware-wallet-benchmark](https://github.com/TomWambsgans/hardware-wallet-benchmark).
+
+| | final set |
+|---|---|
+| structure | FORS under a 3-layer hypertree, heights 22, 6, 6 (top first), h = 34 |
+| hash | Th = Keccak-256(P ‖ ADRS ‖ x) truncated to n = 18 bytes; secrets SHAKE256(P ‖ ADRS ‖ SK.seed), 7 per call |
+| FORS / WOTS+C | 18 trees of height 9 / 36 chains of 16 (4-bit digits), target sum 340, 4-byte counter |
+| sizes | signature 5,826 B, public key 36 B (P ‖ root), message 36 B |
+| signer profile | keeps the first 2^9 leaves of the top layer (13 surrogate levels above), rebuilds the two lower trees per signature; lifetime 715,800 signatures (lean-sphincs `scripts/scheme.py` LIMITS[21]) |
+
+App 0.4.0, in `ledger-app/` (the P99r app is in `legacy-p99r/ledger-app/`, its builds in `legacy-p99r/dist/`).
+**The builds in `dist/` are NOT approved for loading**: `scripts/APPROVED-SHA256` is
+empty on purpose, so `scripts/load.sh` refuses them until the user has reviewed them.
+
+## What it costs on the device
+
+Permutations are exact (emulation of the built app, byte-for-byte equal to the reference). Seconds
+are **modelled, not measured**: no device ran this app.
+
+| operation | Keccak-f permutations | at 5,957/s (P99r app, measured) | modelled for this binary |
 |---|---|---|---|
-| Trezor Safe 3 | **80.7K/s** | **56.2K/s** | **14.4K/s** |
-| Ledger Nano S Plus | **32.6K/s** | **23.6K/s** | **5.8K/s** |
+| key generation | **283,514** (model: 283,162) | 47.6 s | 49 to 50 s |
+| one signature, expected | **105,275** (model: 106,023) | 17.7 s | 18.3 to 18.7 s |
+| one signature, the 12 vector signatures | 94,284 to 132,270 (+841 verification), mean 106,904 + 841 | 16 to 22 s | |
 
-Signatures match the test vectors. Raw data: `results/*.json`; table: `host/rates.py`.
+- **Per signature**: randomizer 1, grinding into the kept subtree 2^13 = 8,192 expected (one
+  permutation each; the vectors: 138 to 37,417), FORS 19,749, WOTS+C counters 3 × 1,719 expected,
+  the two lower trees 70,782, the top one-time key 552, **verification before release 841**. The
+  model (`scripts/scheme.py sign(9, 16 KiB)`, 106,023 at this commit) counts no verification but a
+  partial rebuild of the top subtree, which this app caches whole in flash.
+- **Modelled seconds**: `tests/emu/unicorn_app.py` counts the instructions of the built app under
+  Unicorn: 10,638 per permutation in signing, 10,490 in key generation, against 10,089 for the P99r
+  app that measured 5,957/s on the device. With the P99r calibration (16.31 to 16.69 ns an
+  instruction) that is 5,630 to 5,760 permutations/s. USB and NVM writes are not in the model (one
+  signature reads 25 APDUs of 240 bytes; the P99r app measured about 5 ms per APDU).
+- One APDU computes at most about 62,000 permutations at the app's own step (about 11 s; measured
+  under Speculos); the test build's budget is capped at 230,000 (+ one unit of at most 15,500),
+  about 43 s.
+- Tom's page (sphincs.art "144 multi trees") shows 105,152 for signing: its `data.json` has target
+  sum 338, the lean-sphincs commit used here has 340 (more WOTS+C counter attempts).
 
-The leanSPHINCS signer for the Nano S Plus (pruned key, signing state on the device) is
-described in [`README-POC.md`](README-POC.md).
+## What the app does
 
-## The scheme
+- `src/crypto/lsf.c`: the hashes over the PoC's Keccak core (the second version of the Thumb-2
+  permutation, `keccak_permute_from`), one-block hashes through templates of the fixed 40-byte head,
+  a fast path for chain steps, WOTS+C, FORS, Merkle trees, the digest, the randomizer walk and the
+  verifier.
+- `src/crypto/lsf_dev.c`: key generation and signing as resumable state machines over a 36 KB store:
+  - two header slots written alternately (seed, P, SK.prf, root, the 13 surrogates, progress; a
+    sequence number and a check word), so a torn header write leaves the previous header;
+  - the kept subtree (1,023 nodes) in 37 pages of 28 nodes, each with a check word, all checked at
+    load: a damaged page means no key;
+  - a 32-slot ring of signature-counter records (bound to the key's root, each with a check word);
+    the newest valid record counts. The counter is written and read back **before** a signature
+    can be read; at 715,800 the app refuses to sign (B001);
+  - key generation in units of one page (28 leaves, about 15,500 permutations) with the header
+    updated after each: an unplug resumes at the last page;
+  - signing in units (a run of grinding attempts, a FORS tree, a counter run, a lower-tree leaf, the
+    top key, the verification); the top one-time key is compared with the cached leaf, and the whole
+    signature is verified before release (B003 otherwise; nothing released).
+  - 3 KB of stack below each entry point is zeroed at its end.
+- `src/main.c`: APDUs INFO, KEYGEN, GET_PUBKEY, SIGN, GET_SIG, GET_STATS (test build), NOP, RESET; no
+  BENCH. Every store access is bounded to the store and to one page. Test build "leanSPHINCS final
+  TEST": the host gives the seed, the answers carry permutation counts, budgets up to the cap.
+  Device build "leanSPHINCS final": seed from the device's random generator, no counts.
+- Flash 76 KB of 400 KB (code 39 KB, NVM data 36 KB); RAM 8.4 KB of globals; deepest stack 4,096 of
+  32,548 bytes (static estimate and emulated high-water mark agree; the OS's interrupt frames are in
+  neither).
 
-leanVM's [`doc/sphincs/main.tex`](https://github.com/leanEthereum/leanMultisig/blob/5fe073bef6fb1cae20b3a2394c69f60489c2eacf/doc/sphincs/main.tex), with its reference implementation
-[`crates/sphincs`](https://github.com/leanEthereum/leanMultisig/tree/5fe073bef6fb1cae20b3a2394c69f60489c2eacf/crates/sphincs), both at leanMultisig commit `5fe073b`: n = 16 bytes, WOTS+C with
-w = 3, v = 42, T = 191; d = 3 layers of heights (12, 7, 7); FORS+C with a = 10, k = 15. Every
-hash is Th(P, tw, M) = H(tw ‖ P ‖ M)[:16] (the message digest keeps 22 bytes), with H
-
-- **BLAKE2s**: BLAKE2s-256, as in leanVM. `vectors/blake2s.json` comes from leanVM's Rust code;
-- **SHA-256**: the SHA-256 compression function applied from the standard IV to the input's
-  64-byte blocks, the last one zero-padded, with no length padding; the digest is the final
-  state, big-endian. Every input length is fixed by its tweak type, so each Th of at most
-  64 bytes is one compression, as with BLAKE2s. This construction is this repository's (leanVM
-  specifies only BLAKE2s); `vectors/sha256.json` comes from `host/sphincs_ref.py`;
-- **Keccak-256**: Ethereum's `keccak256` (the original Keccak padding, not SHA3-256): one
-  Keccak-f[1600] permutation per 136 bytes, so every Th is one permutation and a WOTS leaf
-  (704 bytes) is 6 instead of 11. `vectors/keccak256.json` comes from `host/sphincs_ref.py`
-  (pycryptodome).
-
-Key generation builds layer 0's tree (2^12 WOTS leaves, 1.43M compressions) and keeps its 64
-nodes at height 6: signing then rebuilds a 64-leaf subtree instead of the whole tree. The key
-and this cache are stored in the app's flash, so signing works right after reopening the app.
-
-## Reproduce
-
-> [!CAUTION]
-> **Both benchmarks install unofficial, experimental code on a hardware wallet. Use dedicated
-> test devices that hold no funds and no recovery phrase you need.** The Trezor procedure
-> **permanently** removes the Trezor Safe 3's ability to prove it is genuine: it cannot be
-> undone, by you or by Trezor. Read each device's warnings before you start.
-
-### 0. Host (no device involved)
-
-Needs Docker (on macOS e.g. `brew install colima docker && colima start`), Python 3 and network
-access.
+## Build, check, load
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -r host/requirements.txt
-.venv/bin/python host/sphincs_ref.py                      # Python reference == vectors
-python3 tests/native/check.py                             # device C code, built natively == vectors
-tests/emu/build.sh && .venv/bin/python tests/emu/run.py   # Thumb-2 == reference, calling convention
+scripts/build.sh                     # dist/leansphincs-final-{test,device}.{apdu,elf}, SHA256SUMS, budget-*.txt
+tests/signer/run.sh                  # native (all vectors), ASan+UBSan, LSF_LIFETIME=3, Thumb-2 + assembly Keccak under qemu-arm
+tests/emu/speculos_app.sh            # the apps under Speculos: vectors through APDUs, restarts, refusals, device-mode signatures
+env/venv-speculos/bin/python tests/emu/speculos_app_stack.py dist/leansphincs-final-test.elf
+(cd tests/emu && ../../env/venv/bin/python unicorn_app.py)   # instructions per permutation, modelled seconds
+python3 -I tests/signer/evm_check.py env/run/final-*/speculos_app.json   # lean-sphincs' EVM verifier (copy, forge, solc 0.8.33)
+python3 -I tests/signer/gen_vectors.py > tests/signer/vectors.json          # regenerate the vectors from tests/signer/ref.py
 ```
 
-### 1. Ledger Nano S Plus
+`tests/signer/ref.py` is `evm/gen.py`'s `Scheme` copied verbatim at 3219d4a: the compatibility
+oracle. If the scheme changes in lean-sphincs, copy it again and regenerate the vectors.
 
-> [!WARNING]
-> **What this does to the Ledger:**
-> - It installs ("sideloads") an **unsigned app**, which is not reviewed by Ledger. The device
->   asks you to allow an unsafe manager and to confirm the install.
-> - The app **signs anything, with no on-screen confirmation**, and keeps its SPHINCS+ key
->   **unencrypted** in its flash. The benchmark derives that key from a public test seed sent
->   by the host; the app never reads the device's own recovery phrase.
-> - The app runs hand-written assembly with no attack countermeasures. During development, a
->   (since fixed) bug in it hung a Nano S Plus, and recovering the device **wiped it**. **Keep
->   the device's recovery phrase, or keep nothing on the device.**
-> - Otherwise it is reversible: removing the app (step 5) deletes it along with its key.
+Loading (only after the user has added the two files' hashes to `scripts/APPROVED-SHA256`):
 
-Needs a Nano S Plus on firmware 1.6.x (`scripts/load.sh` refuses anything else), unlocked with
-its PIN, on the dashboard.
+```sh
+scripts/load.sh test                 # "leanSPHINCS final TEST": the measurements, never a real key
+scripts/load.sh device               # "leanSPHINCS final"
+```
 
-1. Build the app (Ledger's pinned builder image, pinned SDK):
-   ```sh
-   scripts/build.sh
-   ```
-   The build is deterministic: `ledger-app/build/nanos2/bin/app.elf` has SHA-256
-   `9c8d57dfc6bf5a3067935f5eda5bb15195153344be68e4041106925fe528fad0`.
-2. Install it and open it:
-   ```sh
-   scripts/load.sh
-   ```
-   On the device, accept both prompts: allow the unsafe manager, then confirm the install.
-3. Run the benchmark (~11 minutes, Keccak-256 7 of them; writes `results/nanosp.json`):
-   ```sh
-   .venv/bin/python host/pqbench.py
-   ```
-   The screen freezes during key generation and signing, because the app does not service the
-   event loop while it computes. That is expected. Do not unplug the device during the run.
-4. The benchmark checks itself: it stops with an error if the public key or a vector signature
-   differs from `vectors/`, or if a random-message signature fails to verify.
-5. Remove the app when you are done, and confirm on the device:
-   ```sh
-   .venv/bin/python -m ledgerblue.deleteApp --targetId 0x33100004 --appName "PQ Bench"
-   ```
+Same allow-list logic, the same single question ("Does this device hold ONLY a throwaway recovery
+phrase?", the word that loads is `yes`) and the same exit codes as `legacy-p99r/scripts/load.sh`.
 
-### 2. Trezor Safe 3
+## Device session (for the user)
 
-> [!CAUTION]
-> **Step 4 is IRREVERSIBLE. It permanently degrades the device. Do not do this to a Trezor you
-> want to use as a wallet, ever again.**
->
-> A Safe 3 runs non-Trezor firmware only after its bootloader is unlocked. Unlocking **erases
-> the factory secret keys** from the chip's write-once secret area, and nothing can re-create
-> them. The results:
-> - **Trezor Suite's authenticity check fails forever.** The device can never again prove it is
->   a genuine Trezor.
-> - Official firmware still installs and runs, but **without its paired secure element**, so
->   device attestation and FIDO attestation are **permanently lost**. We have not audited what
->   else this weakens: **treat the device as insecure from then on.**
-> - **The device is erased**, both at the unlock and at the firmware install. Any wallet on it
->   is gone unless you hold its recovery phrase.
-> - The bootloader now accepts **any firmware signed with Trezor's publicly known development
->   keys**, which anyone can produce. Anyone with physical access can install arbitrary code.
-> - Every boot shows a red **"UNSAFE, DO NOT USE!"** vendor screen, which you dismiss with a
->   button.
->
-> Going back to official firmware later works (step 8), but the bootloader stays unlocked and
-> every point above still applies.
+**legacy-p99r/SAFETY.md applies in full: throwaway recovery phrase only; at the first abnormal sign, stop
+(legacy-p99r/SAFETY.md, "At the first abnormal sign").** The P99r app of the same tooling ran on this device
+without incident on 2026-11-12; this app has not run on any device.
 
-Needs a Trezor Safe 3 (T3B1) with bootloader 2.1.8 or later, the first that can be unlocked.
-Installing the latest official firmware updates the bootloader. In bootloader mode,
-`trezorctl get-features` shows the bootloader version as `major/minor/patch_version`. Tested
-with bootloader 2.1.16 and official firmware 2.12.5.
+1. Review, then add the two lines of `dist/SHA256SUMS` for the test build to
+   `scripts/APPROVED-SHA256`.
+2. `scripts/load.sh test`, accept both prompts on the device, open "leanSPHINCS final TEST".
+3. `.venv/bin/python host/bench.py --sigs 20` (about 1 minute of key generation in 5 APDUs of
+   at most about 11 s, then 20 signatures of about 20 s; the screen freezes during each APDU).
+   It checks the public key and the first 4 signatures against the vectors, verifies every
+   signature, and writes `results/session-final/final-<time>.json` with the wall-clock per APDU,
+   the permutations and the rate.
+4. Optional, the resume test: run step 3 again after unplugging during key generation (only between
+   two APDUs: the script prints each). INFO then shows the pages done; KEYGEN P1=1 continues.
+5. Delete the app: `.venv/bin/python -m ledgerblue.deleteApp --targetId 0x33100004 --appName "leanSPHINCS final TEST"`.
 
-1. Build the firmware: Trezor's production-test firmware (prodtest), with our commands added,
-   signed with the development keys, under the unsafe vendor header. This runs Trezor's
-   reproducible Docker build; the first run builds Trezor's Nix environment and takes a long
-   time.
-   ```sh
-   trezor/build.sh
-   ```
-   It prints the image path: `trezor/trezor-firmware/build/core-T3B1/prodtest/prodtest.bin`.
-2. Check the image offline (no device needed). It must say `T3B1 firmware image` and
-   `Vendor header from UNSAFE, DO NOT USE!`:
-   ```sh
-   .venv/bin/trezorctl firmware verify trezor/trezor-firmware/build/core-T3B1/prodtest/prodtest.bin
-   ```
-3. Put the device in **bootloader mode**: unplug it, hold both buttons, plug it back in. If it
-   runs official firmware, `.venv/bin/trezorctl device reboot-to-bootloader` does the same,
-   after a confirmation on the device.
-4. ⚠️ **IRREVERSIBLE: unlock the bootloader.** Read the caution above first.
-   ```sh
-   .venv/bin/trezorctl device unlock-bootloader
-   ```
-   Confirm on the device. It erases itself and restarts.
-   `.venv/bin/trezorctl get-features` then shows `bootloader_locked: False`.
-5. Bootloader mode again (step 3), then install the firmware (this **erases the device**):
-   ```sh
-   .venv/bin/trezorctl firmware update -f trezor/trezor-firmware/build/core-T3B1/prodtest/prodtest.bin
-   ```
-   Confirm the unofficial-firmware warning on the device. If it fails with "Firmware downgrade
-   protection", the device has run official firmware newer than the trezor-firmware commit
-   pinned in `trezor/build.sh`. Move that pin forward and rebuild.
-6. The device restarts on the red "UNSAFE, DO NOT USE!" screen: press a button. Prodtest then
-   runs and shows up as a USB serial port (`/dev/cu.usbmodem*` on macOS).
-7. Run the benchmark (~5 minutes; writes `results/trezor-safe3.json`). It checks its results as
-   the Ledger one does, and also checks the CPU clock against the host's clock.
-   ```sh
-   .venv/bin/python trezor/bench.py
-   ```
-   The key lives in RAM: every run generates it again.
-8. To go back to official firmware: enter bootloader mode, then install official firmware with
-   Trezor Suite, or run `.venv/bin/trezorctl firmware update` (which downloads it). **The
-   bootloader stays unlocked, and the device stays unable to prove it is genuine.**
+The script was rehearsed under Speculos (`--speculos PORT`): key and signatures equal to the vectors,
+counter 5 after 5 signatures.
 
-## Layout
+## Verified and not verified
 
-| path | |
-|---|---|
-| `ledger-app/src/crypto/sphincs.c` | the scheme: WOTS+C, FORS+C, streaming treehash, layer-0 cache |
-| `ledger-app/src/crypto/hash.c` | H for the selected hash: one-block Th, streaming for longer inputs |
-| `ledger-app/src/crypto/{blake2s,sha256}.c` | compression functions: Thumb-2 on the device, C elsewhere |
-| `ledger-app/src/crypto/keccak.c` | the Keccak-256 sponge; Keccak-f[1600] in Thumb-2 on the device, C elsewhere |
-| `ledger-app/src/crypto/*_thumb2.S` | the Thumb-2 compressions and permutation, generated by `scripts/gen_asm.py` |
-| `ledger-app/src/main.c` | the app: APDUs for keygen, sign, signature readout, compression benchmark, the OS's Keccak-256 |
-| `host/sphincs_ref.py` | Python reference (keygen, sign, verify), the three hashes |
-| `host/pqbench.py` | runs the benchmark against the Ledger |
-| `host/rates.py` | the README table, from `results/*.json` |
-| `trezor/` | the Trezor Safe 3 port: prodtest commands, build, benchmark |
-| `tests/` | native and emulator checks; `leanvm-vectors/` regenerates `vectors/blake2s.json` |
+Verified here:
 
-## Notes
+- The C signer reproduces the reference byte for byte: 3 keys and 12 signatures
+  (`tests/signer/vectors.json`), in one step and in small steps with the device state re-read from
+  the store after every key-generation step; natively, under ASan+UBSan, and as Cortex-M33 Thumb-2
+  with the assembly Keccak under qemu-arm.
+- The built apps under Speculos: the vectors through the APDUs, key generation resumed after an
+  emulator restart, the key and the counter after a restart, the device build refusing the test
+  build's key, host seeds and budgets refused in the device build, a budget over the cap refused
+  (B008), wrong lengths refused.
+- The built test app under Unicorn, loaded at another address than its link address (position
+  independence): key and signatures equal to the vectors.
+- `tests/signer/ref.py` and lean-sphincs' EVM verifier (`evm/src/LeanSphincs.sol` at 3219d4a, run on a
+  copy) accept the signatures, including two made by the device-mode app under Speculos with a key
+  from its random generator; one-bit changes are refused by both the C and the EVM verifier.
+- The store: a damaged subtree page means no key and no signature; a damaged newest header leaves
+  the other slot; a damaged newest counter record leaves the previous one; RESET erases all; the
+  counter refuses at the lifetime (a build with `LSF_LIFETIME=3`), also after a reset.
 
-- **Compression functions.** Timing probes on the device showed a ~63 MHz Cortex-M35P with a
-  ~2 KB instruction cache: straight-line code beyond it is fetch-bound (~0.6 cycle per byte),
-  operands with a rotation cost 2 cycles, and loads from flash 1.5–2. So both compressions are
-  small loops with explicit rotations, loads issued ahead of use, and tables copied to RAM
-  (`scripts/gen_asm.py` documents the register allocation). The chip has no hash hardware, and
-  the OS's own SHA-256 (`cx_sha256`) takes ~390 µs per compression.
-- **Keccak-f[1600]** (163 µs, ~10.3K cycles, 6.1K/s in a loop) works on the bit-interleaved
-  state, where each 64-bit rotation is two 32-bit ones. One round is the loop body (1.35 KB,
-  inside the instruction cache): θ's column parities from the state, then each row's five
-  words loaded, XORed with D, rotated, and χ'd into a second state, the two swapping each
-  round. The ten D words live in six registers, with the row order picked by exhaustive
-  search to reload as few as possible (7 per round). A one-block Th interleaves its input
-  and de-interleaves its output: 174 µs. A WOTS chain step does neither (its output lanes are
-  the next input's lanes, kept interleaved; only the position p is redone): 165 µs, all in
-  the instruction cache. During signing: 5.8K/s, 6% under the loop (BLAKE2s: 3%). The OS's own Keccak-256 (`cx_keccak_init` + `cx_sha3_update` +
-  `cx_sha3_final`, what Ledger's Ethereum app calls) takes 1.21 ms per 64-byte hash, 7.4x
-  slower.
-- **Trezor Safe 3.** The commands run inside Trezor's production-test firmware (a C command line
-  over USB serial), so no Trezor firmware logic is involved; the key lives in RAM until the
-  next reboot. The STM32U585 has a SHA-256 peripheral, not used here: it computes padded
-  SHA-256, not this scheme's bare compression. It has no Keccak hardware.
-- **Trezor Keccak-f[1600]: 10,469 cycles (15.3K/s in a loop), close to the floor.** Same code
-  and same cycle counts as the Nano (the M33 and M35P share a pipeline: BLAKE2s 1,865 vs
-  ~1,870 cycles). `tests/emu/cycles.py`, a static model of the loop, predicts 10,418 (433
-  cycles a round). The round's unavoidable work (50 loads, 50 stores, 40 + 15 θ, 47 ρ
-  rotations, 100 χ operations) is ~402 cycles, so at most ~7% is left; unrolling for the
-  Trezor's 8 KB instruction cache would recover about half of that.
-- **The SDK's `memset` and `memcpy` copy byte by byte** (~3 cycles a byte): the hot paths
-  copy words instead.
-- **Not production code**: no on-screen confirmation, no side-channel or fault-attack
-  countermeasures, key unencrypted in flash.
+Not verified:
+
+- **Anything on a device**: no device ran these builds. The seconds above are modelled.
+- **The safety re-verification the P99r builds had before approval** (an APDU fuzz of about 280,000
+  APDUs per build, the ELF comparison against a device-proven build, whole-app emulation with exact
+  memory windows): not done for these builds. That is why the allow-list is empty.
+- A power cut in the middle of an NVM page write (Speculos cannot tear a write). Every stored page
+  carries a check, and the header and counter are written alternately/ring-wise so a torn write
+  falls back to the previous record; that is the design, not a test on hardware.
+- A damaged or erased newest counter record lowers the counter by one (the previous record counts);
+  an erased ring after signatures would restart it at zero. A rollback of the flash to an older
+  content (physical access) is not detected.
+- The seed comes from the device's random generator and lives only in the app's flash: uninstalling
+  or updating the app loses the key (as in the P99r PoC); no derivation from the recovery phrase.
+- Side channels and fault injection beyond the verification before release and the cached-leaf
+  comparison; no on-screen confirmation; the screen freezes during each APDU.
+
+## Notes on the specification
+
+- `parameters.tex` and `evm/gen.py` agree on everything this port uses (target sum 340, digest
+  fields, randomizer walk, address layout, surrogates, kept subtree = the first 2^9 top leaves).
+- `evm/gen.py`'s docstring says its test signatures come from "two keys, whose kept subtrees lie at
+  different places of the top layer", while its `keygen` always keeps leaves 0 to 511 (as
+  `parameters.tex` says). The port follows `keygen` and `parameters.tex`.
+- The page's figures (target sum 338, signing 105,152) are of another revision than the commit used
+  here (340, 106,023 in `scripts/scheme.py`).
+- `parameters.tex` gives the Ledger figures "with a 16 KiB node cache"; this app keeps the whole
+  kept subtree (18.4 KB) in flash and none in RAM.

@@ -1,7 +1,0 @@
-# Approved binaries of the final-set app (ledger-app-final): the ONLY files scripts/load-final.sh will
-# send to a device. One "<sha256>  <file name>" per line, as in dist-final/SHA256SUMS.
-#
-# EMPTY ON PURPOSE. The builds of dist-final/ (app 0.4.0) passed the checks listed in README-FINAL.md
-# but have not had the safety re-verification that the P99r builds had before their approval
-# (scripts/APPROVED-APDU-SHA256: APDU fuzzing, ELF comparison, whole-app emulation). The user adds
-# their hashes here after review.

@@ -2,7 +2,7 @@
 signatures for one hash, compared byte for byte with vectors/<hash>.json. The same APDU
 sequence as host/pqbench.py steps 2 and 3, over Speculos' TCP port instead of USB.
 
-    scripts/speculos-rootless.sh --base            # builds nothing: needs scripts/build-rootless.sh --base first
+    scripts/speculos-rootless.sh --base            # builds nothing: needs legacy-p99r/scripts/build-rootless.sh --base first
     SPECULOS_APDU_PORT=<port> python tests/emu/speculos_base.py --vectors <tree>/vectors --hash keccak256
 
 Times printed are emulation wall-clock on this host, not device times.
