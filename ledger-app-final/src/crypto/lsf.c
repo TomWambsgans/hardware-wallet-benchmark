@@ -13,6 +13,21 @@ static const uint8_t FRAME[13] = {0x00, 0x0B, 'l', 'e', 'a', 'n', 'S', 'P', 'H',
 #define PAD_KECCAK 0x01u
 #define PAD_SHAKE  0x1Fu
 
+// Word-wise wipe of secrets left in buffers (volatile: not removed by the compiler).
+static void wipe_words(uint32_t *p, uint32_t n) {
+    volatile uint32_t *v = p;
+    while (n-- > 0) {
+        *v++ = 0;
+    }
+}
+
+// Zeroes `bytes` of stack below the caller's frame: what the hashes of a step left there (states,
+// secrets, chain values). Called by lsf_dev at the end of every operation step.
+__attribute__((noinline)) void lsf_stack_scrub(void) {
+    uint32_t pad[LSF_SCRUB_BYTES / 4];
+    wipe_words(pad, LSF_SCRUB_BYTES / 4);
+}
+
 void lsf_wipe(void *p, uint32_t len) {
     volatile uint8_t *v = (volatile uint8_t *) p;
     while (len-- > 0) {
@@ -75,8 +90,7 @@ static void tpl_run(lsf_tpl_t *t, uint32_t w0, const uint32_t *var, uint32_t nw,
     zero_words(t->s + w0, nw);
     keccak_squeeze(o, st, ow);
     copy_bytes(out, (const uint8_t *) o, out_len);
-    lsf_wipe(st, sizeof(st));
-    lsf_wipe(o, sizeof(o));
+    // st and o are not wiped here: lsf_dev scrubs the stack after every step (lsf_stack_scrub).
 }
 
 void lsf_tpl_init(lsf_tpl_t *t, const uint8_t P[LSF_N], uint32_t layer, uint32_t tree, uint32_t type) {
@@ -99,7 +113,6 @@ void lsf_tpl_call(lsf_tpl_t *t, const uint8_t *tail, uint32_t tail_len, uint8_t 
     copy_bytes(v, tail, tail_len);
     v[tail_len] ^= pad;
     tpl_run(t, 10, var, nw, out, out_len);
-    lsf_wipe(var, sizeof(var));
 }
 
 // The tail of a hash under a template: the key pair's low bytes, word2, word3, then x.
@@ -167,8 +180,9 @@ void lsf_sponge_final(lsf_sponge_t *c, uint8_t pad, uint8_t *out, uint32_t out_l
     g_lsf_perms++;
     keccak_squeeze(o, c->s, ((out_len + 3u) / 4u + 1u) & ~1u);
     copy_bytes(out, (const uint8_t *) o, out_len);
-    lsf_wipe(o, sizeof(o));
-    lsf_wipe(c, sizeof(*c));
+    wipe_words(o, 34);
+    wipe_words(c->s, 50);
+    wipe_words(c->blk, 34);
 }
 
 static void sponge_adrs(lsf_sponge_t *c, const uint8_t P[LSF_N], uint32_t layer, uint32_t tree, uint32_t type,
@@ -212,14 +226,28 @@ uint32_t lsf_digits(const uint8_t h[LSF_N], uint8_t x[LSF_V]) {
     return sum;
 }
 
+// The hot loop (about three quarters of all permutations): the tail (key pair, i, j, value, pad) is
+// kept as the 8 words the template takes, only j and the value change from step to step.
 void lsf_chain(lsf_tpl_t *t, uint32_t leaf, uint32_t i, uint32_t start, uint32_t steps, uint8_t value[LSF_N]) {
-    uint8_t  tail[10 + LSF_N];
-    uint32_t at = tail_head(tail, leaf, i, 0);
-    for (uint32_t j = start; j < start + steps; j++) {
-        put_be32(tail + 6, j);
-        copy_bytes(tail + at, value, LSF_N);
-        lsf_tpl_call(t, tail, at + LSF_N, PAD_KECCAK, value, LSF_N);
+    uint32_t var[8], st[50], o[6];
+    uint8_t *v = (uint8_t *) var;
+    if (steps == 0) {
+        return;
     }
+    zero_words(var, 8);
+    tail_head(v, leaf, i, 0);
+    copy_bytes(v + 10, value, LSF_N);
+    v[10 + LSF_N] = PAD_KECCAK;
+    for (uint32_t j = start; j < start + steps; j++) {
+        put_be32(v + 6, j);
+        keccak_absorb(t->s + 10, var, 8);
+        keccak_permute_from(st, t->s);
+        g_lsf_perms++;
+        zero_words(t->s + 10, 8);
+        keccak_squeeze(o, st, 6);
+        copy_bytes(v + 10, (const uint8_t *) o, LSF_N);
+    }
+    copy_bytes(value, v + 10, LSF_N);
 }
 
 void lsf_wots_leaf(const lsf_key_t *k, uint32_t layer, uint32_t tree, uint32_t leaf, const uint8_t *x, uint8_t *chains,

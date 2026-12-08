@@ -211,6 +211,7 @@ void lsf_dev_init(lsf_dev_t *d) {
         }
     }
     d->count = ring_count(d);
+    lsf_stack_scrub();
 }
 
 void lsf_dev_reset(lsf_dev_t *d) {
@@ -237,6 +238,7 @@ int lsf_dev_keygen_begin(lsf_dev_t *d, const uint8_t seed[LSF_SEED_BYTES]) {
     d->kg_pages = 0;
     hdr_write(d);
     d->op = LSF_OP_KEYGEN;
+    lsf_stack_scrub();
     return LSF_MORE;
 }
 
@@ -286,7 +288,15 @@ static void keygen_top(lsf_dev_t *d) {
     memcpy(d->key.root, node, LSF_N);
 }
 
+static int keygen_step(lsf_dev_t *d, uint32_t budget);
+
 int lsf_dev_keygen_step(lsf_dev_t *d, uint32_t budget) {
+    int r = keygen_step(d, budget);
+    lsf_stack_scrub();
+    return r;
+}
+
+static int keygen_step(lsf_dev_t *d, uint32_t budget) {
     uint32_t start = g_lsf_perms;
     if (d->op != LSF_OP_KEYGEN || d->key_status != LSF_KEY_KEYGEN) {
         return LSF_ERR_SEQUENCE;
@@ -353,6 +363,7 @@ int lsf_dev_sign_begin(lsf_dev_t *d, const uint8_t m[LSF_MSG_BYTES]) {
     d->op = LSF_OP_SIGN;
     d->perms_phase[LSF_PH_GRIND] += g_lsf_perms;
     d->perms_total = g_lsf_perms;
+    lsf_stack_scrub();
     return LSF_MORE;
 }
 
@@ -510,7 +521,15 @@ static int sign_unit(lsf_dev_t *d) {
     }
 }
 
+static int sign_step(lsf_dev_t *d, uint32_t budget);
+
 int lsf_dev_sign_step(lsf_dev_t *d, uint32_t budget) {
+    int r = sign_step(d, budget);
+    lsf_stack_scrub();
+    return r;
+}
+
+static int sign_step(lsf_dev_t *d, uint32_t budget) {
     uint32_t start = g_lsf_perms;
     int      r;
     if (d->op != LSF_OP_SIGN) {

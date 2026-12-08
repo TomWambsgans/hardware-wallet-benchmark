@@ -1,9 +1,9 @@
 /projects/leanSPHINCS-ledger-poc-final/dist-final/leansphincs-final-test.elf
-flash   77,893 of 409,600 bytes (19.0%): code and constants 40,552, NVM data 36,864 (72 pages of 512), install parameters 69
+flash   76,357 of 409,600 bytes (18.6%): code and constants 39,388, NVM data 36,864 (72 pages of 512), install parameters 69
 RAM      8,408 of 40,960 bytes for globals (with the 4-byte stack-protector word); 32,548 left for the stack
 /projects/leanSPHINCS-ledger-poc-final/ledger-app-final/debug/app.asm: 240 functions, 614 with a clang frame size, 85 from their prologue
-main                    3,392 bytes: main(8) > standalone_app_main(56) > app_main(112) > lsf_dev_sign_step(848) > lsf_verify(1176) > lsf_wots_counter(416) > lsf_tpl_call(128) > tpl_run(360) > keccak_permute_from(0) > keccakf1600_v2_from_asm(288)
-app_main                3,328 bytes: app_main(112) > lsf_dev_sign_step(848) > lsf_verify(1176) > lsf_wots_counter(416) > lsf_tpl_call(128) > tpl_run(360) > keccak_permute_from(0) > keccakf1600_v2_from_asm(288)
+main                    4,096 bytes: main(8) > standalone_app_main(56) > app_main(112) > lsf_dev_sign_step(848) > lsf_stack_scrub(3072)
+app_main                4,032 bytes: app_main(112) > lsf_dev_sign_step(848) > lsf_stack_scrub(3072)
 ls_dev_keygen_begin    (inlined or absent)
 ls_dev_keygen_step     (inlined or absent)
 ls_dev_sign_begin      (inlined or absent)

@@ -176,3 +176,8 @@ void lsf_digest(lsf_digest_t *d, const uint8_t R[LSF_N], uint64_t *idx, uint16_t
 bool lsf_verify(const uint8_t pk[LSF_PK_BYTES], const uint8_t m[LSF_MSG_BYTES], const uint8_t sig[LSF_SIG_BYTES]);
 
 void lsf_wipe(void *p, uint32_t len);
+
+// The stack the library uses is under 3.4 KB (dist-final/budget-*.txt); lsf_stack_scrub zeroes 3 KB
+// below its caller's frame, which lsf_dev's entry points call last.
+#define LSF_SCRUB_BYTES 3072u
+void lsf_stack_scrub(void);
