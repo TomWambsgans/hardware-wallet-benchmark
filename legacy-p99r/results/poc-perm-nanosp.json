@@ -1,0 +1,379 @@
+{
+  "meta": {
+    "date": "2026-11-11T17:20:05",
+    "transport": "usb",
+    "round_trip_ms": 3.9963354993233224,
+    "measured": true
+  },
+  "perm_variants": {
+    "v2_reference": {
+      "mode": 32,
+      "p2": 0,
+      "count": 2000,
+      "us_each": 162.66623375031486,
+      "result_checked": true,
+      "decides": "the reference: the signer's permutation (1 round per loop, 1.35 KB) through this harness; must equal M0 keccak_f_v2"
+    },
+    "unroll_2": {
+      "mode": 33,
+      "p2": 0,
+      "count": 2000,
+      "us_each": 310.9552067498953,
+      "result_checked": true,
+      "decides": "2 rounds per loop body (2.6 KB, 96 instructions fewer): faster than the reference => the loop tail costs more than the model says and no 2 KB cache limit binds; slower => code beyond ~2 KB is fetch-bound, as the base author says"
+    },
+    "unroll_4": {
+      "mode": 34,
+      "p2": 0,
+      "count": 2000,
+      "us_each": 310.4689217516352,
+      "result_checked": true,
+      "decides": "4 rounds per loop body (5.3 KB): with unroll_2 and unroll_6, the code size at which the time per round starts to rise is the instruction-cache size"
+    },
+    "unroll_6": {
+      "mode": 35,
+      "p2": 0,
+      "count": 2000,
+      "us_each": 310.50787575168215,
+      "result_checked": true,
+      "decides": "6 rounds per loop body (7.9 KB)"
+    },
+    "loop_head_0_mod_4": {
+      "mode": 37,
+      "p2": 0,
+      "count": 2000,
+      "us_each": 161.96069925081247,
+      "result_checked": true,
+      "decides": "loop head at an address = 0 mod 4 (the five alignment rows differ only in where the code sits: equal times => alignment is irrelevant)"
+    },
+    "loop_head_2_mod_4": {
+      "mode": 38,
+      "p2": 0,
+      "count": 2000,
+      "us_each": 162.48229575012374,
+      "result_checked": true,
+      "decides": "loop head at 2 mod 4: every 32-bit instruction straddles a word"
+    },
+    "loop_head_0_mod_8": {
+      "mode": 39,
+      "p2": 0,
+      "count": 2000,
+      "us_each": 161.99608575061575,
+      "result_checked": true,
+      "decides": "loop head at 0 mod 8"
+    },
+    "loop_head_0_mod_16": {
+      "mode": 40,
+      "p2": 0,
+      "count": 2000,
+      "us_each": 161.95863025041035,
+      "result_checked": true,
+      "decides": "loop head at 0 mod 16"
+    },
+    "loop_head_0_mod_32": {
+      "mode": 41,
+      "p2": 0,
+      "count": 2000,
+      "us_each": 161.9862772504348,
+      "result_checked": true,
+      "decides": "loop head at 0 mod 32 (a cache line, if lines are 32 bytes)"
+    },
+    "xkcp_inplace": {
+      "mode": 42,
+      "p2": 0,
+      "count": 2000,
+      "us_each": 295.94743575125904,
+      "result_checked": true,
+      "decides": "XKCP in-place 32bi ARMv7-M: 4 rounds per loop (5.2 KB), same instruction count as the reference, one state instead of two: slower => code size (fetch) dominates; equal or faster => in-place is usable and saves 200 bytes of stack"
+    },
+    "adomnicai_balanced": {
+      "mode": 43,
+      "p2": 0,
+      "count": 2000,
+      "us_each": 354.4718207513142,
+      "result_checked": true,
+      "decides": "Adomnicai / pqm4 (6.2 KB, 9,163 instructions against 9,947, lazy rotations = ~170 rotated operands a round): faster than the reference => a rotated operand is free on this core and the published techniques apply; slower => the base author's model (+1 cycle per rotated operand, fetch-bound large code) holds"
+    },
+    "rc_in_flash": {
+      "mode": 45,
+      "p2": 0,
+      "count": 2000,
+      "us_each": 164.4592962520619,
+      "result_checked": true,
+      "decides": "round constants read from flash (48 loads a permutation): the difference to the reference / 48 is the extra cost of a flash data read"
+    },
+    "state_global_0_mod_32": {
+      "mode": 32,
+      "p2": 1,
+      "count": 2000,
+      "us_each": 159.48618775018986,
+      "result_checked": true,
+      "decides": "state in a global at 0 mod 32 instead of the stack"
+    },
+    "state_global_4_mod_32": {
+      "mode": 32,
+      "p2": 2,
+      "count": 2000,
+      "us_each": 159.4814492518708,
+      "result_checked": true,
+      "decides": "state at 4 mod 32 (not 8-aligned)"
+    },
+    "state_global_8_mod_32": {
+      "mode": 32,
+      "p2": 3,
+      "count": 2000,
+      "us_each": 159.48995024973556,
+      "result_checked": true,
+      "decides": "state at 8 mod 32"
+    },
+    "state_global_16_mod_32": {
+      "mode": 32,
+      "p2": 4,
+      "count": 2000,
+      "us_each": 159.4798307514793,
+      "result_checked": true,
+      "decides": "state at 16 mod 32"
+    },
+    "stack_moved_8": {
+      "mode": 32,
+      "p2": 5,
+      "count": 2000,
+      "us_each": 162.48722074942634,
+      "result_checked": true,
+      "decides": "state on the stack, stack pointer 8 bytes lower (moves the permutation's frame and second state): the three stack rows equal => data alignment is irrelevant"
+    },
+    "stack_moved_16": {
+      "mode": 32,
+      "p2": 6,
+      "count": 2000,
+      "us_each": 162.48500124947896,
+      "result_checked": true,
+      "decides": "stack pointer 16 bytes lower"
+    },
+    "stack_moved_24": {
+      "mode": 32,
+      "p2": 7,
+      "count": 2000,
+      "us_each": 162.46484324892663,
+      "result_checked": true,
+      "decides": "stack pointer 24 bytes lower"
+    },
+    "probe_alu_16bit": {
+      "mode": 49,
+      "p2": 0,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 15.95404280756786,
+      "result_checked": true,
+      "decides": "the unit: a plain 16-bit ALU instruction (0.5 KB loop)"
+    },
+    "probe_alu_32bit_1KB": {
+      "mode": 50,
+      "p2": 0,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 16.009435855172452,
+      "result_checked": true,
+      "decides": "a plain 32-bit ALU instruction, 1 KB loop body"
+    },
+    "probe_alu_32bit_2KB": {
+      "mode": 50,
+      "p2": 1,
+      "count": 3906,
+      "instructions_per_pass": 512,
+      "ns_per_instruction": 17.491479204568744,
+      "result_checked": true,
+      "decides": "the same instruction, 2 KB body"
+    },
+    "probe_alu_32bit_4KB": {
+      "mode": 50,
+      "p2": 2,
+      "count": 1953,
+      "instructions_per_pass": 1024,
+      "ns_per_instruction": 38.99195173442112,
+      "result_checked": true,
+      "decides": "4 KB body"
+    },
+    "probe_alu_32bit_8KB": {
+      "mode": 50,
+      "p2": 3,
+      "count": 976,
+      "instructions_per_pass": 2048,
+      "ns_per_instruction": 39.01164145732669,
+      "result_checked": true,
+      "decides": "8 KB body: where the time per instruction rises against the 1 KB row is the instruction-cache size; no rise => no such limit up to 8 KB"
+    },
+    "probe_alu_rotated_operand": {
+      "mode": 51,
+      "p2": 0,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 15.94850695565217,
+      "result_checked": true,
+      "decides": "eor with a rotated operand: over alu_32bit_1KB = the model's +1 cycle"
+    },
+    "probe_rotation": {
+      "mode": 52,
+      "p2": 0,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 15.956948494409934,
+      "result_checked": true,
+      "decides": "ror by a constant"
+    },
+    "probe_load_then_use": {
+      "mode": 53,
+      "p2": 0,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 23.471083398965924,
+      "result_checked": true,
+      "decides": "128 loads each used by the next instruction + 128 ALU"
+    },
+    "probe_load_use_apart": {
+      "mode": 54,
+      "p2": 0,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 15.993860358201308,
+      "result_checked": true,
+      "decides": "the same instructions, uses two later: (load_then_use - this) x 2 = the load-use stall; (this x 2 - alu_16bit) = the cost of a load"
+    },
+    "probe_load_then_use_flash": {
+      "mode": 53,
+      "p2": 1,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 35.94423167982654,
+      "result_checked": true,
+      "decides": "the same, data in flash"
+    },
+    "probe_load_use_apart_flash": {
+      "mode": 54,
+      "p2": 1,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 28.003501973459105,
+      "result_checked": true,
+      "decides": "data in flash: over the RAM row x 2 = the extra cost of a flash data read"
+    },
+    "probe_store": {
+      "mode": 55,
+      "p2": 0,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 15.941869029396408,
+      "result_checked": true,
+      "decides": "128 stores + 128 ALU"
+    },
+    "probe_ldm_4_registers": {
+      "mode": 56,
+      "p2": 0,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 62.50313145016418,
+      "result_checked": true,
+      "decides": "ldm of 4 registers: N cycles for N registers, or fewer"
+    },
+    "probe_ldm_10_registers": {
+      "mode": 57,
+      "p2": 0,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 156.0036449842161,
+      "result_checked": true,
+      "decides": "ldm of 10 registers (theta's first row)"
+    },
+    "probe_ldm_4_registers_flash": {
+      "mode": 56,
+      "p2": 1,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 217.48593334905863,
+      "result_checked": true,
+      "decides": "ldm of 4 registers from flash"
+    },
+    "probe_ldm_10_registers_flash": {
+      "mode": 57,
+      "p2": 1,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 451.0015523481897,
+      "result_checked": true,
+      "decides": "ldm of 10 registers from flash"
+    },
+    "probe_taken_branch": {
+      "mode": 58,
+      "p2": 0,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 31.461835806908546,
+      "result_checked": true,
+      "decides": "a taken forward branch"
+    },
+    "probe_call_return": {
+      "mode": 59,
+      "p2": 0,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 31.48628337223247,
+      "result_checked": true,
+      "decides": "128 bl + 128 bx lr"
+    },
+    "probe_udiv": {
+      "mode": 60,
+      "p2": 0,
+      "count": 7812,
+      "instructions_per_pass": 256,
+      "ns_per_instruction": 139.9954789604135,
+      "result_checked": true,
+      "decides": "udiv of a 24-bit value by 3 (the kept-table interpolation)"
+    },
+    "ratios": {
+      "unroll_2_over_reference": 1.911614965077492,
+      "unroll_4_over_reference": 1.9086255001648997,
+      "unroll_6_over_reference": 1.9088649721139874,
+      "loop_head_0_mod_4_over_reference": 0.9956626862057595,
+      "loop_head_2_mod_4_over_reference": 0.9988692305959855,
+      "loop_head_0_mod_8_over_reference": 0.9958802267425226,
+      "loop_head_0_mod_16_over_reference": 0.9956499669071416,
+      "loop_head_0_mod_32_over_reference": 0.9958199284251963,
+      "xkcp_inplace_over_reference": 1.819353832249689,
+      "adomnicai_balanced_over_reference": 2.179135845091318,
+      "rc_in_flash_over_reference": 1.0110229545518299,
+      "state_global_0_mod_32_over_reference": 0.9804504848559644,
+      "state_global_4_mod_32_over_reference": 0.980421354665821,
+      "state_global_8_mod_32_over_reference": 0.9804736150376805,
+      "state_global_16_mod_32_over_reference": 0.9804114048418523,
+      "stack_moved_8_over_reference": 0.9988995073116201,
+      "stack_moved_16_over_reference": 0.9988858628084173,
+      "stack_moved_24_over_reference": 0.9987619403440707,
+      "probe_alu_16bit_over_alu_16bit": 1.0,
+      "probe_alu_32bit_1KB_over_alu_16bit": 1.0034720382960434,
+      "probe_alu_32bit_2KB_over_alu_16bit": 1.0963665708776709,
+      "probe_alu_32bit_4KB_over_alu_16bit": 2.444016993355762,
+      "probe_alu_32bit_8KB_over_alu_16bit": 2.445251145924052,
+      "probe_alu_rotated_operand_over_alu_16bit": 0.999653012594835,
+      "probe_rotation_over_alu_16bit": 1.0001821285599595,
+      "probe_load_then_use_over_alu_16bit": 1.471168385472322,
+      "probe_load_use_apart_over_alu_16bit": 1.0024957655632314,
+      "probe_load_then_use_flash_over_alu_16bit": 2.252985786322214,
+      "probe_load_use_apart_flash_over_alu_16bit": 1.755260551273909,
+      "probe_store_over_alu_16bit": 0.9992369471288068,
+      "probe_ldm_4_registers_over_alu_16bit": 3.91769861746363,
+      "probe_ldm_10_registers_over_alu_16bit": 9.778314303520308,
+      "probe_ldm_4_registers_flash_over_alu_16bit": 13.632026438207458,
+      "probe_ldm_10_registers_flash_over_alu_16bit": 28.268794172612814,
+      "probe_taken_branch_over_alu_16bit": 1.9720290453266494,
+      "probe_call_return_over_alu_16bit": 1.9735614196357072,
+      "probe_udiv_over_alu_16bit": 8.77492185830203
+    },
+    "run_from_ram": {
+      "mode": 48,
+      "p2": 0,
+      "count": 2000,
+      "failed": "OSError: read error",
+      "decides": "the reference's code copied to RAM and run there. An error or a crashed app => the OS forbids execution from RAM (nothing to gain there); faster than the reference => flash fetch is what limits the permutation, and the gain is the size of it"
+    }
+  }
+}

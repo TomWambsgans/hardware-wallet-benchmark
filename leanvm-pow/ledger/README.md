@@ -94,7 +94,7 @@ at the first WHIR level). Rate 1/2 proofs (225) are refused.
 - `keccak-pow --ledger-stream <path>` verifies each new proof with the port before writing it.
 - `tests/emu/run_leanvm.py` runs `leanvm_clmul32`, the one hand-written routine, under Unicorn: it
   checks the compiled bytes against a carry-less reference and against the calling convention (r4-r11
-  and `sp` preserved, the caller's frame untouched), as `tests/emu/run.py` does for PQ Bench's assembly.
+  and `sp` preserved, the caller's frame untouched), as `legacy-p99r/tests/emu/run.py` does for PQ Bench's assembly.
 
 ## Files
 

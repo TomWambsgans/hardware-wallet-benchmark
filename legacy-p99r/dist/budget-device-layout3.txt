@@ -1,0 +1,15 @@
+/projects/leanSPHINCS/ledger-poc/dist/leansphincs-poc-device-layout3.elf
+flash  271,422 of 409,600 bytes (66.3%): code and constants 49,888, NVM data 221,184 (432 pages of 512), install parameters 62
+RAM     10,620 of 40,960 bytes for globals (with the 4-byte stack-protector word); 30,336 left for the stack
+/projects/leanSPHINCS/ledger-poc/ledger-app/debug/app.asm: 328 functions, 716 with a clang frame size, 90 from their prologue
+main                    3,872 bytes: main(8) > standalone_app_main(56) > app_main(728) > ls_dev_sign_step(8) > ls_stack_scrub(3072)
+app_main                3,808 bytes: app_main(728) > ls_dev_sign_step(8) > ls_stack_scrub(3072)
+ls_dev_keygen_begin     3,080 bytes: ls_dev_keygen_begin(8) > ls_stack_scrub(3072)
+ls_dev_keygen_step      3,080 bytes: ls_dev_keygen_step(8) > ls_stack_scrub(3072)
+ls_dev_sign_begin       3,080 bytes: ls_dev_sign_begin(8) > ls_stack_scrub(3072)
+ls_dev_sign_step        3,080 bytes: ls_dev_sign_step(8) > ls_stack_scrub(3072)
+ls_dev_init             3,080 bytes: ls_dev_init(8) > ls_stack_scrub(3072)
+ls_verify               1,440 bytes: ls_verify(232) > ls_wots_pk_from_sig(672) > ls_th_chain(248) > keccak_permute_from(0) > keccakf1600_v2_from_asm(288)
+io_recv_command           232 bytes: io_recv_command(8) > io_legacy_apdu_rx(40) > os_io_handle_default_apdu(136) > os_pki_load_certificate(32) > SVC_Call(0) > exception(0) > os_longjmp(0) > try_context_get(16)
+indirect calls not followed, in functions reachable from main: 13 in 6 functions (getContentAtIdx, getContentPage, getPairData, ls_wots_sign_digits, nbgl_layoutAddMenuList, treehash)
+recursion met (not followed) at: OUTLINED_FUNCTION_6, OUTLINED_FUNCTION_8, SVC_Call

@@ -1,0 +1,12 @@
+  s0: attempts 37323 counter 2649 perms 83942
+  s1: attempts 34639 counter 39630 perms 118239
+  s2: attempts 1725 counter 1768 perms 47484
+  s512: attempts 1685 counter 2257 perms 47912
+  s512_never_reuse: attempts 201 counter 8854 perms 53025
+  s1023b: attempts 23043 counter 5412 perms 72446
+  s1022: attempts 10174 counter 32732 perms 86876
+  s1023: attempts 22923 counter 9275 perms 76189
+  s1023_tagless_skip: attempts 7620 used_hits 1
+  s1023_reuse_tagged: attempts 748 rank 391
+  s1023_reuse_fors_fault: refused (tag mismatch), tag e5e9497c67ccb520 stored 5d6b15aafa1c013b
+  s1023_reuse_skip_counter: refused (tag mismatch), tag 1b958340accce149 stored 5d6b15aafa1c013b

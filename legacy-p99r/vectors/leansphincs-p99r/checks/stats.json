@@ -1,0 +1,39 @@
+{
+ "path_cost_mean": 21.173828125,
+ "path_cost_median": 12,
+ "path_cost_p99": 63,
+ "path_cost_max": 69,
+ "path_cost_min": 12,
+ "cache_written_per_level": {
+  "12": 2558,
+  "13": 1774,
+  "14": 1008,
+  "15": 512,
+  "16": 256,
+  "17": 128,
+  "18": 64,
+  "19": 32,
+  "20": 16,
+  "21": 8,
+  "22": 4,
+  "23": 2
+ },
+ "cache_written_total": 6362,
+ "cache_slots_total": 8190,
+ "keygen": {
+  "slices": 46,
+  "max_slice": 11598,
+  "keygen_tree_perms": 526775,
+  "perms": {
+   "keygen_seed": 3,
+   "keygen_kept": 205,
+   "keygen_leaves": 475136,
+   "keygen_nodes": 26843,
+   "keygen_surrogates": 24796
+  },
+  "perms_total": 526983
+ },
+ "model_EI_nonempty_internal": 26849.66427606709,
+ "model_surrogates": 24802.66427606709,
+ "model_keygen_total": 526788.3285521342
+}

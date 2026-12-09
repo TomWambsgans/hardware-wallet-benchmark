@@ -4,10 +4,19 @@ ledger-app/build/
 ledger-app/bin/
 ledger-app/debug/
 ledger-app/glyphs/
+legacy-p99r/ledger-app/build/
+legacy-p99r/ledger-app/bin/
+legacy-p99r/ledger-app/debug/
+legacy-p99r/ledger-app/glyphs/
+# the SDK's mount point inside legacy-p99r/ (legacy-p99r/scripts/build-rootless.sh binds ../.sdk there)
+legacy-p99r/.sdk/
 
 # Test builds
+tests/signer/build/
 tests/emu/build/
-tests/native/spx_native
+legacy-p99r/tests/emu/build/
+legacy-p99r/tests/emu/build-*/
+legacy-p99r/tests/native/spx_native
 tests/leanvm-vectors/target/
 
 # Python
@@ -24,3 +33,11 @@ leanvm-pow/ledger/app/build/
 leanvm-pow/ledger/app/bin/
 leanvm-pow/ledger/app/debug/
 leanvm-pow/ledger/app/glyphs/
+
+# Rootless build and emulation environment (scripts/build.sh, legacy-p99r/scripts/build-rootless.sh, emu-rootless.sh)
+env/
+
+# worktrees symlink these to the main checkout
+/.sdk
+/.venv
+/env

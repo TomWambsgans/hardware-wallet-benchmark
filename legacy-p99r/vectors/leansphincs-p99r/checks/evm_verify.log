@@ -1,0 +1,59 @@
+No files changed, compilation skipped
+
+Ran 5 tests for test/LedgerP99rVectors.t.sol:LedgerP99rC_Test
+[PASS] testFuzz_RejectsAnyByteFlip(uint256,uint8,uint8,bool) (runs: 256, μ: 385710, ~: 191446)
+[PASS] test_AcceptsVectorsAndLogsGas() (gas: 1496442)
+Logs:
+  LS1GAS compact LedgerP99r 0: 44066
+  LS1GAS compact LedgerP99r 1: 44000
+  LS1GAS compact LedgerP99r 2: 44098
+  LS1GAS compact LedgerP99r 3: 44099
+  LS1GAS compact LedgerP99r 4: 43986
+  LS1GAS compact LedgerP99r 5: 44006
+  LS1GAS compact LedgerP99r 6: 44079
+  LS1GAS compact LedgerP99r 7: 44000
+  LS1GAS compact LedgerP99r 8: 44051
+  LS1GAS compact LedgerP99r 9: 44079
+  LS1GAS compact LedgerP99r-q 0: 44051
+  LS1GAS compact LedgerP99r-q 1: 43985
+  LS1GAS compact LedgerP99r-q 2: 44044
+  LS1GAS compact LedgerP99r-q 3: 44128
+  LS1GASMIN compact LedgerP99r: 43985
+  LS1GASMAX compact LedgerP99r: 44128
+  LS1GASMEANx1000 compact LedgerP99r: 44048000
+  LS1CODESIZE compact LedgerP99r: 3009
+
+[PASS] test_RejectsEveryFieldFlip() (gas: 297268010)
+[PASS] test_RejectsNamedCorruptions() (gas: 9995225)
+[PASS] test_RevertsOnBadLengthAndKey() (gas: 601904)
+Suite result: ok. 5 passed; 0 failed; 0 skipped; finished in 290.33ms (538.53ms CPU time)
+
+Ran 5 tests for test/LedgerP99rVectors.t.sol:LedgerP99r_Test
+[PASS] testFuzz_RejectsAnyByteFlip(uint256,uint8,uint8,bool) (runs: 256, μ: 406434, ~: 622062)
+[PASS] test_AcceptsVectorsAndLogsGas() (gas: 1470177)
+Logs:
+  LS1GAS LedgerP99r 0: 42298
+  LS1GAS LedgerP99r 1: 42227
+  LS1GAS LedgerP99r 2: 42300
+  LS1GAS LedgerP99r 3: 42313
+  LS1GAS LedgerP99r 4: 42210
+  LS1GAS LedgerP99r 5: 42208
+  LS1GAS LedgerP99r 6: 42296
+  LS1GAS LedgerP99r 7: 42203
+  LS1GAS LedgerP99r 8: 42264
+  LS1GAS LedgerP99r 9: 42296
+  LS1GAS LedgerP99r-q 0: 42281
+  LS1GAS LedgerP99r-q 1: 42211
+  LS1GAS LedgerP99r-q 2: 42261
+  LS1GAS LedgerP99r-q 3: 42334
+  LS1GASMIN LedgerP99r: 42203
+  LS1GASMAX LedgerP99r: 42334
+  LS1GASMEANx1000 LedgerP99r: 42264428
+  LS1CODESIZE LedgerP99r: 11910
+
+[PASS] test_RejectsEveryFieldFlip() (gas: 296037402)
+[PASS] test_RejectsNamedCorruptions() (gas: 9872475)
+[PASS] test_RevertsOnBadLengthAndKey() (gas: 601904)
+Suite result: ok. 5 passed; 0 failed; 0 skipped; finished in 296.09ms (541.66ms CPU time)
+
+Ran 2 test suites in 296.76ms (586.42ms CPU time): 10 tests passed, 0 failed, 0 skipped (10 total tests)
